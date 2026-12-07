@@ -1,0 +1,2384 @@
+diff --git a/src/core/Info.plist b/src/core/Info.plist
+index 1012bdc..98bd712 100644
+--- a/src/core/Info.plist
++++ b/src/core/Info.plist
+@@ -29,7 +29,7 @@
+ 			<key>IOClass</key>
+ 			<string>WTLWireless</string>
+ 			<key>IOPCIPrimaryMatch</key>
+-			<string>0x792514c3 0x071714c3 0x792714c3 0x663914c3 0x073814c3</string>
++			<string>0x792514c3 0x071714c3 0x792714c3 0x663914c3 0x073814c3 0x790214c3</string>
+ 			<key>IOProbeScore</key>
+ 			<integer>5000</integer>
+ 			<key>IOProviderClass</key>
+diff --git a/src/core/MtkChip.cpp b/src/core/MtkChip.cpp
+index bf05d70..c4a0ef0 100644
+--- a/src/core/MtkChip.cpp
++++ b/src/core/MtkChip.cpp
+@@ -28,10 +28,66 @@ extern const unsigned char mtk_fw_ram_7927[];
+ extern const unsigned int mtk_fw_ram_7927_len;
+ extern const char mtk_fw_ram_7927_sha256[];
+ extern const char mtk_fw_ram_7927_name[];
++extern const unsigned char mtk_fw_patch_7902[];
++extern const unsigned int mtk_fw_patch_7902_len;
++extern const char mtk_fw_patch_7902_sha256[];
++extern const char mtk_fw_patch_7902_name[];
++extern const unsigned char mtk_fw_ram_7902[];
++extern const unsigned int mtk_fw_ram_7902_len;
++extern const char mtk_fw_ram_7902_sha256[];
++extern const char mtk_fw_ram_7902_name[];
+ }
+ 
+ namespace {
+-// mt7925/pci.c fixed_map[]
++// mt7921/pci.c fixed_map[] for MT7902 / MT7921 (connac2)
++const MtkRegMap kMap7902[] = {
++    { 0x820d0000, 0x030000, 0x0010000 }, // WF_LMAC_TOP (WF_WTBLON)
++    { 0x820ed000, 0x024800, 0x0000800 }, // WF_LMAC_TOP BN0 (WF_MIB)
++    { 0x820e4000, 0x021000, 0x0000400 }, // WF_LMAC_TOP BN0 (WF_TMAC)
++    { 0x820e7000, 0x021e00, 0x0000200 }, // WF_LMAC_TOP BN0 (WF_DMA)
++    { 0x820eb000, 0x024200, 0x0000400 }, // WF_LMAC_TOP BN0 (WF_LPON)
++    { 0x820e2000, 0x020800, 0x0000400 }, // WF_LMAC_TOP BN0 (WF_AGG)
++    { 0x820e3000, 0x020c00, 0x0000400 }, // WF_LMAC_TOP BN0 (WF_ARB)
++    { 0x820e5000, 0x021400, 0x0000800 }, // WF_LMAC_TOP BN0 (WF_RMAC)
++    { 0x00400000, 0x080000, 0x0010000 }, // WF_MCU_SYSRAM
++    { 0x00410000, 0x090000, 0x0010000 }, // WF_MCU_SYSRAM (configure register)
++    { 0x40000000, 0x070000, 0x0010000 }, // WF_UMAC_SYSRAM
++    { 0x54000000, 0x002000, 0x0001000 }, // WFDMA PCIE0 MCU DMA0
++    { 0x55000000, 0x003000, 0x0001000 }, // WFDMA PCIE0 MCU DMA1
++    { 0x58000000, 0x006000, 0x0001000 }, // WFDMA PCIE1 MCU DMA0 (MEM_DMA)
++    { 0x59000000, 0x007000, 0x0001000 }, // WFDMA PCIE1 MCU DMA1
++    { 0x7c000000, 0x0f0000, 0x0010000 }, // CONN_INFRA
++    { 0x7c020000, 0x0d0000, 0x0010000 }, // CONN_INFRA, WFDMA
++    { 0x7c060000, 0x0e0000, 0x0010000 }, // CONN_INFRA, conn_host_csr_top
++    { 0x80020000, 0x0b0000, 0x0010000 }, // WF_TOP_MISC_OFF
++    { 0x81020000, 0x0c0000, 0x0010000 }, // WF_TOP_MISC_ON
++    { 0x820c0000, 0x008000, 0x0004000 }, // WF_UMAC_TOP (PLE)
++    { 0x820c8000, 0x00c000, 0x0002000 }, // WF_UMAC_TOP (PSE)
++    { 0x820cc000, 0x00e000, 0x0001000 }, // WF_UMAC_TOP (PP)
++    { 0x820cd000, 0x00f000, 0x0001000 }, // WF_MDP_TOP
++    { 0x74030000, 0x010000, 0x0010000 }, // PCIE_MAC_IREG
++    { 0x820ce000, 0x021c00, 0x0000200 }, // WF_LMAC_TOP (WF_SEC)
++    { 0x820cf000, 0x022000, 0x0001000 }, // WF_LMAC_TOP (WF_PF)
++    { 0x820e0000, 0x020000, 0x0000400 }, // WF_LMAC_TOP BN0 (WF_CFG)
++    { 0x820e1000, 0x020400, 0x0000200 }, // WF_LMAC_TOP BN0 (WF_TRB)
++    { 0x820e9000, 0x023400, 0x0000200 }, // WF_LMAC_TOP BN0 (WF_WTBLOFF)
++    { 0x820ea000, 0x024000, 0x0000200 }, // WF_LMAC_TOP BN0 (WF_ETBF)
++    { 0x820ec000, 0x024600, 0x0000200 }, // WF_LMAC_TOP BN0 (WF_INT)
++    { 0x820f0000, 0x0a0000, 0x0000400 }, // WF_LMAC_TOP BN1 (WF_CFG)
++    { 0x820f1000, 0x0a0600, 0x0000200 }, // WF_LMAC_TOP BN1 (WF_TRB)
++    { 0x820f2000, 0x0a0800, 0x0000400 }, // WF_LMAC_TOP BN1 (WF_AGG)
++    { 0x820f3000, 0x0a0c00, 0x0000400 }, // WF_LMAC_TOP BN1 (WF_ARB)
++    { 0x820f4000, 0x0a1000, 0x0000400 }, // WF_LMAC_TOP BN1 (WF_TMAC)
++    { 0x820f5000, 0x0a1400, 0x0000800 }, // WF_LMAC_TOP BN1 (WF_RMAC)
++    { 0x820f7000, 0x0a1e00, 0x0000200 }, // WF_LMAC_TOP BN1 (WF_DMA)
++    { 0x820f9000, 0x0a3400, 0x0000200 }, // WF_LMAC_TOP BN1 (WF_WTBLOFF)
++    { 0x820fa000, 0x0a4000, 0x0000200 }, // WF_LMAC_TOP BN1 (WF_ETBF)
++    { 0x820fb000, 0x0a4200, 0x0000400 }, // WF_LMAC_TOP BN1 (WF_LPON)
++    { 0x820fc000, 0x0a4600, 0x0000200 }, // WF_LMAC_TOP BN1 (WF_INT)
++    { 0x820fd000, 0x0a4800, 0x0000800 }, // WF_LMAC_TOP BN1 (WF_MIB)
++};
++
++// mt7925/pci.c fixed_map[] for MT7925 / MT7927 (connac3)
+ const MtkRegMap kMap7925[] = {
+     { 0x830c0000, 0x000000, 0x0001000 }, // WF_MCU_BUS_CR_REMAP
+     { 0x54000000, 0x002000, 0x0001000 }, // WFDMA PCIE0 MCU DMA0
+@@ -88,6 +144,23 @@ const MtkRegMap kMap7925[] = {
+ 
+ constexpr uint32_t pf(uint32_t base, uint32_t depth) { return (base << 16) | depth; }
+ 
++// mt792x_dma.c is_mt7902 prefetch setup
++const MtkPrefetch kPrefetch7902[] = {
++    { 0x680, pf(0x0000, 0x4) },
++    { 0x684, pf(0x0040, 0x4) },
++    { 0x688, pf(0x0080, 0x4) },
++    { 0x68c, pf(0x00c0, 0x4) },
++    { 0x600, pf(0x0100, 0x4) },
++    { 0x604, pf(0x0140, 0x4) },
++    { 0x608, pf(0x0180, 0x4) },
++    { 0x60c, pf(0x01c0, 0x4) },
++    { 0x610, pf(0x0200, 0x4) },
++    { 0x614, pf(0x0240, 0x4) },
++    { 0x618, pf(0x0280, 0x4) },
++    { 0x63c, pf(0x02c0, 0x4) },
++    { 0x640, pf(0x0300, 0x4) },
++};
++
+ // mt7925 branch of mt792x_dma_prefetch: RX rings 0 to 3, TX rings 0 to 3, then TX 15 and 16
+ const MtkPrefetch kPrefetch7925[] = {
+     { 0x680, pf(0x0000, 0x4) },
+@@ -123,12 +196,28 @@ const MtkCbtop kCbtop7927 = {
+     0x1f8600, 0x1f5034, 0xc1604, 0x1d1e, 0x21008, 0x1807, 0x40000, 0x40400,
+ };
+ 
++const uint16_t kPci7902[] = { 0x7902, 0 };
+ const uint16_t kPci7925[] = { 0x7925, 0x0717, 0 };
+ const uint16_t kPci7927[] = { 0x7927, 0x6639, 0x0738, 0 };
+ // raw CHIPID words seen from MT7927 boards: the real one, the MT6639 die name, the PCI ID, and zero
+ const uint16_t kAlt7927[] = { 0x6639, 0x0738, 0x0000 };
+ 
+ const MtkChip kChips[] = {
++    {
++        0x7902, "MT7902", kPci7902,
++        kMap7902, sizeof(kMap7902) / sizeof(kMap7902[0]),
++        { mtk_fw_patch_7902, &mtk_fw_patch_7902_len, mtk_fw_patch_7902_sha256, mtk_fw_patch_7902_name },
++        { mtk_fw_ram_7902, &mtk_fw_ram_7902_len, mtk_fw_ram_7902_sha256, mtk_fw_ram_7902_name },
++        0x18000140,
++        0, 2,
++        1u << 0, 1u << 2,
++        kPrefetch7902, sizeof(kPrefetch7902) / sizeof(kPrefetch7902[0]),
++        MTK_BAND_2G | MTK_BAND_5G, 1, 2,
++        true, false,
++        nullptr, 0, 0, MTK_Q_ASPM_OFF, nullptr, 0, "mtk7902",
++        0x100000, 0xfe24c, 0x0000ffff, 0, 0x40000,
++        (1u << 31) | (1u << 16), 29, 32,
++    },
+     {
+         0x7925, "MT7925", kPci7925,
+         kMap7925, sizeof(kMap7925) / sizeof(kMap7925[0]),
+@@ -141,6 +230,8 @@ const MtkChip kChips[] = {
+         MTK_BAND_2G | MTK_BAND_5G | MTK_BAND_6G, 2, 3,
+         true, true,
+         nullptr, 0, 0, 0, nullptr, 0, nullptr,
++        0x200000, 0x155024, 0xffff0000, 16, 0x130000,
++        1u << 14, 37, 40,
+     },
+     {
+         // Matched but opt-in: it runs only with boot-arg mtk7927=1 and has been seen on one tester's machine, not here.
+@@ -159,6 +250,8 @@ const MtkChip kChips[] = {
+         &kCbtop7927, 7, 1u << 15,                   // MT7927_RXQ_DATA2, MT7927_RX_DONE_INT_ENA7
+         MTK_Q_ASPM_OFF | MTK_Q_WFDMA_EXT | MTK_Q_BAND_IDX | MTK_Q_DBDC,
+         kAlt7927, sizeof(kAlt7927) / sizeof(kAlt7927[0]), "mtk7927",
++        0x200000, 0x155024, 0xffff0000, 16, 0x130000,
++        1u << 14, 37, 40,
+     },
+ };
+ } // namespace
+diff --git a/src/core/MtkChip.h b/src/core/MtkChip.h
+index 6b2d26a..7c77137 100644
+--- a/src/core/MtkChip.h
++++ b/src/core/MtkChip.h
+@@ -51,6 +51,14 @@ struct MtkChip {
+     const uint16_t *chipIdAlt;          // other raw CHIPID low words the hardware is known to report (0 is one of them)
+     uint8_t nChipIdAlt;
+     const char *optInArg;               // boot-arg that must be 1 for the chip to run; nullptr = verified on our hardware
++    uint32_t directWindow;              // direct BAR0 window (< this returns addr directly)
++    uint32_t remapL1;                   // HIF remap L1 register
++    uint32_t remapL1Mask;               // HIF remap L1 mask
++    uint8_t  remapL1Shift;              // HIF remap L1 shift
++    uint32_t remapBaseL1;               // HIF remap L1 target base
++    uint32_t txdHdrFormat;              // TXD1 header format: (1u << 31) | (1u << 16) for MT7902, 1u << 14 for MT7925
++    uint8_t  mcuRxdSeq;                 // offset of seq in RXD: 29 for MT7902, 37 for MT7925
++    uint8_t  mcuRxdStatus;              // offset of status in RXD: 32 for MT7902, 40 for MT7925
+ };
+ 
+ // The row for a PCI device ID, or nullptr for a card this driver must not touch
+diff --git a/src/core/MtkFw.cpp b/src/core/MtkFw.cpp
+index 5c5b85d..28d4d5e 100644
+--- a/src/core/MtkFw.cpp
++++ b/src/core/MtkFw.cpp
+@@ -125,6 +125,7 @@ int WTLWireless::txSend(MtkRing &r, const void *data, uint32_t len) {
+     d[3] = 0;
+     d[1] = (len << DMA_CTL_SD_LEN0_SHIFT) | DMA_CTL_LAST_SEC0;
+     r.bufs.toDevice();
++    r.desc.toDevice();
+     r.head = (r.head + 1) % r.n;
+     rawWrite(r.regs + 8, r.head); // mt76_dma_kick_queue
+     for (int t = 0; t < 1000; t++) {
+@@ -201,7 +202,7 @@ int WTLWireless::mcuCmd(uint8_t cid, const void *payload, uint32_t plen) {
+     uint8_t seq = nextSeq();
+     uint32_t total = MCU_TXD_LEN + plen;
+     uint32_t txd0 = (total & 0xffff) | (2u << 23) | (0x20u << 25); // TX_BYTES, PKT_FMT CMD, Q_IDX MCU_PORT_RX_Q0
+-    uint32_t txd1 = 1u << 14;                                        // HDR_FORMAT CMD (connac3 bits 15:14)
++    uint32_t txd1 = chip ? chip->txdHdrFormat : (1u << 14);         // HDR_FORMAT CMD (connac2: bits 31, 16; connac3: bit 14)
+     OSWriteLittleInt32(msg, 0, txd0);
+     OSWriteLittleInt32(msg, 4, txd1);
+     OSWriteLittleInt16(msg, 32, (uint16_t)(total - 32)); // len: everything after txd[8]
+@@ -223,8 +224,10 @@ int WTLWireless::mcuWait(uint8_t cid, uint8_t seq) {
+         const uint8_t *p = rxPoll(rxMcu, &len);
+         if (!p) { IOSleep(1); continue; }
+         rxEvents++;
+-        bool match = len > MCU_RXD_STATUS && p[MCU_RXD_SEQ] == seq;
+-        int status = (len > MCU_RXD_STATUS) ? p[MCU_RXD_STATUS] : -1;
++        uint8_t seqOfs = chip ? chip->mcuRxdSeq : MCU_RXD_SEQ;
++        uint8_t statOfs = chip ? chip->mcuRxdStatus : MCU_RXD_STATUS;
++        bool match = len > statOfs && p[seqOfs] == seq;
++        int status = (len > statOfs) ? p[statOfs] : -1;
+         rxRelease(rxMcu);
+         if (!match) { rxUnmatched++; continue; }
+         if (cid == CMD_PATCH_SEM_CONTROL || cid == CMD_PATCH_FINISH_REQ)
+@@ -381,9 +384,10 @@ int WTLWireless::hwStart() {
+     };
+     if ((e = ring(txData, false, TXQ_BAND0, 1024, 2048)))  { setNum("MtkW2RingFail", 100 + e); step("W2 fail: ring alloc"); return -3; }
+     rawWrite(TX_RING0_EXT_CTRL, 0x4);
+-    if ((e = ring(txMcu, false, TXQ_MCU_WM, 32, 2048)))  { setNum("MtkW2RingFail", 200 + e); step("W2 fail: ring alloc"); return -3; }
++    if ((e = ring(txMcu, false, TXQ_MCU_WM, 256, 2048)))  { setNum("MtkW2RingFail", 200 + e); step("W2 fail: ring alloc"); return -3; }
+     if ((e = ring(txFwdl, false, TXQ_FWDL, 32, 4096)))   { setNum("MtkW2RingFail", 300 + e); step("W2 fail: ring alloc"); return -3; }
+-    if ((e = ring(rxMcu, true, chip->rxqMcu, 128, 2048)))   { setNum("MtkW2RingFail", 400 + e); step("W2 fail: ring alloc"); return -3; }
++    uint16_t rxMcuN = (chip && chip->id == 0x7902) ? 512 : 128;
++    if ((e = ring(rxMcu, true, chip->rxqMcu, rxMcuN, 2048)))   { setNum("MtkW2RingFail", 400 + e); step("W2 fail: ring alloc"); return -3; }
+     if ((e = ring(rxData, true, chip->rxqData, 512, 2048)))   { setNum("MtkW2RingFail", 500 + e); step("W2 fail: ring alloc"); return -3; }
+     if (chip->rxqWa && (e = ring(rxWa, true, chip->rxqWa, 512, 2048))) { setNum("MtkW2RingFail", 600 + e); step("W2 fail: ring alloc"); return -3; }
+     setNum("MtkW2RxMcuIova", rxMcu.desc.iova);
+diff --git a/src/core/MtkJoin.cpp b/src/core/MtkJoin.cpp
+index 8441f88..ef97316 100644
+--- a/src/core/MtkJoin.cpp
++++ b/src/core/MtkJoin.cpp
+@@ -25,8 +25,8 @@ constexpr uint32_t WTBL_UPDATE = 0x820d4380, WTBL_ITCR = 0x820d43b0, WTBL_ITDR0
+ constexpr uint16_t STA_REC_KEY_V3 = 0x27;                     // struct sta_rec_sec_uni
+ constexpr uint8_t CIPHER_NONE = 0, CIPHER_TKIP = 2, CIPHER_CCMP = 4;   // CONNAC3_CIPHER_*
+ constexpr uint8_t SEC_MODE_OPEN = 0, SEC_MODE_WPA2_PSK = 7;            // mt7925.h MODE_*
+-constexpr uint32_t JOIN_PHASE_TICKS = 150, JOIN_ROC_TICKS = 1000, JOIN_HANDSHAKE_TICKS = 10000;
+-constexpr int JOIN_TRIES = 4;
++constexpr uint32_t JOIN_PHASE_TICKS = 1000, JOIN_ROC_TICKS = 1000, JOIN_HANDSHAKE_TICKS = 10000;
++constexpr int JOIN_TRIES = 6;
+ constexpr uint32_t CM_PERIOD_TICKS = 100, CM_IDLE_RESCAN_TICKS = 15000, CM_WANT_RESCAN_TICKS = 5000,
+                    CM_WANT_RESCAN_SLOW_TICKS = 15000, CM_WANT_FALLBACK_TICKS = 30000, CM_USER_SCAN_GRACE_TICKS = 10000,
+                    CM_BOOT_GRACE_TICKS = 20000, CM_ONFALLBACK_RESCAN_TICKS = 30000, CM_BACKOFF_MAX_TICKS = 60000;
+@@ -43,6 +43,7 @@ void safeSsid(const char *in, uint8_t len, char out[33]) {
+ }
+ 
+ inline uint16_t le16(const uint8_t *p) { return (uint16_t)(p[1] << 8 | p[0]); }
++inline uint32_t le32(const uint8_t *p) { return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]; }
+ inline void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+ inline void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+ 
+@@ -59,6 +60,25 @@ struct Msg {
+         put16(b + 2, (uint16_t)(le16(b + 2) + 1));
+         return p;
+     }
++    // Nested Connac2 STA_REC_WTBL container (tag 0x0d) + wtbl_req_hdr (8 bytes); returns wtbl_req_hdr*
++    uint8_t *wtblInit(uint16_t wcid, uint8_t op, uint8_t **wtblOut) {
++        uint8_t *wtbl = tlv(0x0d, 12);          // tag 0x0d, initial len = sizeof(tlv) + sizeof(wtbl_req_hdr)
++        uint8_t *wh = wtbl + 4;
++        wh[0] = wcid & 0xff;
++        wh[1] = op;                             // 1 = WTBL_RESET_AND_SET, 2 = WTBL_SET
++        wh[4] = (uint8_t)(wcid >> 8);
++        if (wtblOut) *wtblOut = wtbl;
++        return wh;
++    }
++    uint8_t *wtblTlv(uint8_t *wtbl, uint8_t *wh, uint16_t tag, uint16_t len) {
++        uint8_t *p = b + n;
++        put16(p, tag);
++        put16(p + 2, len);
++        n += len;
++        put16(wh + 2, (uint16_t)(le16(wh + 2) + 1));
++        put16(wtbl + 2, (uint16_t)(le16(wtbl + 2) + len));
++        return p;
++    }
+ };
+ 
+ const char *resultName(uint32_t r) {
+@@ -72,29 +92,55 @@ const char *resultName(uint32_t r) {
+ 
+ // While waiting for an auth / assoc response: a management frame from the AP to us with fc byte 0 == wantFc
+ void WTLWireless::noteMgmt(const uint8_t *p, uint32_t len) {
+-    if (!wantFc || mgmtLen || len < 32 + 24) return;
+-    for (uint32_t off = 32; off + 24 <= len && off < 224; off++) {
+-        if (p[off] != wantFc) continue;
+-        if (memcmp(p + off + 4, mac, 6) != 0 || memcmp(p + off + 10, tgtBssid, 6) != 0) continue;
++    if (!wantFc || mgmtLen || len < 24) return;
++    uint32_t fOff = rxFrameOffset(le32(p + 4), le32(p + 8));
++    if (fOff + 24 <= len) {
++        uint8_t fc0 = p[fOff];
++        if (fc0 == wantFc || (wantFc == 0x10 && (fc0 == 0x10 || fc0 == 0x30))) {
++            bool daMatch = (memcmp(p + fOff + 4, mac, 6) == 0) || (p[fOff + 4] == 0xff);
++            bool saMatch = (memcmp(p + fOff + 10, tgtBssid, 6) == 0) || (memcmp(p + fOff + 16, tgtBssid, 6) == 0);
++            if (daMatch && saMatch) {
++                uint32_t n = len - fOff;
++                if (n > sizeof(mgmt)) n = sizeof(mgmt);
++                memcpy(mgmt, p + fOff, n);
++                mgmtLen = (uint16_t)n;
++                return;
++            }
++        }
++    }
++    uint32_t startOff = (chip && chip->id == 0x7902) ? 24 : 32;
++    for (uint32_t off = startOff; off + 24 <= len && off < 224; off++) {
++        bool fcMatch = (p[off] == wantFc) || (wantFc == 0x10 && (p[off] == 0x10 || p[off] == 0x30));
++        if (!fcMatch) continue;
++        if (memcmp(p + off + 4, mac, 6) != 0 && p[off + 4] != 0xff) continue;
++        if (memcmp(p + off + 10, tgtBssid, 6) != 0 && memcmp(p + off + 16, tgtBssid, 6) != 0) continue;
+         uint32_t n = len - off;
+         if (n > sizeof(mgmt)) n = sizeof(mgmt);
+         memcpy(mgmt, p + off, n);
+-        mgmtLen = n;
++        mgmtLen = (uint16_t)n;
+         return;
+     }
+ }
+ 
+ void WTLWireless::parseAp() {
+     static const uint8_t r5g[8] = {12, 18, 24, 36, 48, 72, 96, 108};   // 500 kb/s units, mac80211 5 GHz indices
++    static const uint8_t r2g[4] = {2, 4, 11, 22};                       // CCK 1, 2, 5.5, 11 Mbps
+     apSupp = apBasic = 0;
+     for (const uint8_t *ie = tgtIe, *end = tgtIe + tgtIeLen; ie + 2 <= end && ie + 2 + ie[1] <= end; ie += 2 + ie[1]) {
+         if (ie[0] != 1 && ie[0] != 50) continue;
+-        for (int i = 0; i < ie[1]; i++)
++        for (int i = 0; i < ie[1]; i++) {
++            uint8_t r = ie[2 + i] & 0x7f;
++            bool basic = (ie[2 + i] & 0x80) != 0;
+             for (int k = 0; k < 8; k++)
+-                if ((ie[2 + i] & 0x7f) == r5g[k]) {
++                if (r == r5g[k]) {
+                     apSupp |= (uint8_t)(1u << k);
+-                    if (ie[2 + i] & 0x80) apBasic |= (uint8_t)(1u << k);
++                    if (basic) apBasic |= (uint16_t)(1u << k);
+                 }
++            if (tgtCh <= 14) {
++                for (int k = 0; k < 4; k++)
++                    if (r == r2g[k] && basic) apBasic |= (uint16_t)(1u << (k + 8));
++            }
++        }
+     }
+     apHt = apVht = false;
+     uint8_t vhtWidth = 0;
+@@ -118,6 +164,7 @@ void WTLWireless::parseAp() {
+     }
+     if (tgtCh <= 14) apVht = false;
+     apNss = (apRxMcs[1] || (apVht && ((apVhtRx >> 2) & 3) != 3)) ? 2 : 1;
++    if (nicNss && apNss > nicNss) apNss = nicNss;
+     chBw = 0;
+     chCenter = tgtCh;
+     if (apHt && (apHtOp & 4) && (apHtOp & 3)) {        // 40 MHz: secondary above (1) or below (3)
+@@ -152,36 +199,52 @@ int WTLWireless::bssInfo(bool enable) {
+     b[24] = 1;                                  // dtim_period
+     b[25] = tgtCh > 14 ? (uint8_t)(0x01 | (htActive ? 0x10 : 0) | (vhtActive ? 0x20 : 0))     // A | AN | AC
+                        : (uint8_t)(0x02 | 0x04 | (htActive ? 0x08 : 0));                      // B | G | GN
+-    put16(b + 26, AP_WCID);
+-    put16(b + 28, tgtCh > 14 ? 3 : 1);          // nonht_basic_phy: OFDM / ERP
+-    uint8_t *s = m.tlv(16, 8);                  // UNI_BSS_INFO_SEC (mt7925_mcu_bss_sec_tlv): mode, status, cipher
+-    if (secCipher == CIPHER_CCMP) { s[4] = SEC_MODE_WPA2_PSK; s[5] = 6; s[6] = CIPHER_CCMP; }
+-    else { s[4] = SEC_MODE_OPEN; s[5] = 1; s[6] = CIPHER_NONE; }
++    bool is7902 = (chip && chip->id == 0x7902);
++    put16(b + 26, is7902 ? BMC_WCID : AP_WCID);
++    put16(b + 28, is7902 ? (tgtCh > 14 ? 8 : 3) : (tgtCh > 14 ? 3 : 1));
++    if (!is7902) {
++        uint8_t *s = m.tlv(16, 8);                  // UNI_BSS_INFO_SEC (mt7925_mcu_bss_sec_tlv): mode, status, cipher
++        if (secCipher == CIPHER_CCMP) { s[4] = SEC_MODE_WPA2_PSK; s[5] = 6; s[6] = CIPHER_CCMP; }
++        else { s[4] = SEC_MODE_OPEN; s[5] = 1; s[6] = CIPHER_NONE; }
++    }
+     uint8_t *r = m.tlv(11, 16);                 // UNI_BSS_INFO_RATE
+     put16(r + 6, (1 << 6) | (1 << 8) | (1 << 10));   // OFDM basic rates 6/12/24
+     r[13] = RATE_IDX_OFDM6;                     // bc_fixed_rate
+     r[14] = RATE_IDX_OFDM6;                     // mc_fixed_rate
+     uint8_t *q = m.tlv(15, 8);                  // UNI_BSS_INFO_QBSS
+     q[4] = 1;
+-    uint8_t *ml = m.tlv(26, 20);                // UNI_BSS_INFO_MLD
+-    ml[4] = 0xff;
+-    ml[5] = BSS_IDX + 32;
+-    memcpy(ml + 6, mac, 6);
+-    ml[12] = 0xff;
+-    ml[13] = 0xff;
++    if (!is7902) {
++        uint8_t *ml = m.tlv(26, 20);                // UNI_BSS_INFO_MLD
++        ml[4] = 0xff;
++        ml[5] = BSS_IDX + 32;
++        memcpy(ml + 6, mac, 6);
++        ml[12] = 0xff;
++        ml[13] = 0xff;
++    }
+     uint8_t *f = m.tlv(23, 20);                 // UNI_BSS_INFO_IFS_TIME
+     f[4] = 1;
+     put16(f + 8, 9);
+-    if (enable) {
+-        uint8_t *rl = m.tlv(2, 16);             // UNI_BSS_INFO_RLM (mt7925_mcu_bss_rlm_tlv)
+-        uint8_t bw = htActive ? chBw : 0, center = bw ? chCenter : tgtCh;
++    if (enable || is7902) {
++        uint8_t *rl = m.tlv(2, 16);             // UNI_BSS_INFO_RLM
++        uint8_t bw = is7902 ? chBw : (htActive ? chBw : 0);
++        uint8_t center = is7902 ? chCenter : (bw ? chCenter : tgtCh);
+         rl[4] = tgtCh;
+         rl[5] = center;
++        rl[6] = 0;
+         rl[7] = bw;
+-        rl[8] = rl[9] = htActive ? 2 : 1;      // tx / rx streams (antenna mask 0x3)
+-        rl[10] = bw ? 4 : 0;                    // ht_op_info: 40 MHz allowed
+-        rl[11] = tgtCh < center ? 1 : tgtCh > center ? 3 : 0;   // sco: SCA / SCB
+-        rl[12] = tgtCh > 14 ? 2 : 1;
++        if (is7902) {
++            rl[8] = nicNss ? nicNss : 1;
++            rl[9] = nicNss ? nicNss : 1;
++            rl[10] = 1;                         // short_st
++            rl[11] = bw ? 4 : 0;                // ht_op_info
++            rl[12] = tgtCh < center ? 1 : tgtCh > center ? 3 : 0;
++            rl[13] = tgtCh > 14 ? 1 : 0;        // band: 0 2.4G, 1 5G
++        } else {
++            rl[8] = rl[9] = htActive ? 2 : 1;   // tx / rx streams (antenna mask 0x3)
++            rl[10] = bw ? 4 : 0;                // ht_op_info: 40 MHz allowed
++            rl[11] = tgtCh < center ? 1 : tgtCh > center ? 3 : 0;   // sco: SCA / SCB
++            rl[12] = tgtCh > 14 ? 2 : 1;
++        }
+     }
+     int rc = uniCmd(UNI_BSS_INFO_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
+     edca();
+@@ -232,20 +295,23 @@ int WTLWireless::staRec(uint8_t state, bool newly, uint16_t aidArg) {
+     m.b[6] = AP_WCID >> 8;
+     uint8_t *b = m.tlv(0, 20);                  // STA_REC_BASIC
+     put32(b + 4, 0x10002);                      // CONNECTION_INFRA_AP
+-    b[8] = 2;                                   // CONN_STATE_PORT_SECURE
++    bool is7902 = (chip && chip->id == 0x7902);
++    b[8] = is7902 ? ((state == 2) ? 2 : 1) : 2;
+     b[9] = 1;                                   // qos
+     put16(b + 10, aidArg);
+     memcpy(b + 12, tgtBssid, 6);
+     put16(b + 18, newly ? 3 : 1);               // EXTRA_INFO_VER | NEW
+     bool ht = state && htActive, vht = state && vhtActive;
++    uint8_t af = 0, mm = 0;
+     uint8_t *p = m.tlv(0x15, 12);               // STA_REC_PHY
+     put16(p + 4, apBasic);
+-    p[6] = (uint8_t)((1u << 3) | (ht ? 1u << 4 : 0) | (vht ? 1u << 5 : 0));   // PHY_TYPE_BIT_OFDM | HT | VHT
++    p[6] = (uint8_t)(((is7902 && tgtCh <= 14) ? ((1u << 0) | (1u << 1)) : (1u << 3)) | (ht ? 1u << 4 : 0) | (vht ? 1u << 5 : 0));
+     if (ht) {
+-        uint8_t af = apAmpdu & 3, mm = (apAmpdu >> 2) & 7;
++        af = apAmpdu & 3;
++        mm = (apAmpdu >> 2) & 7;
+         if (vht && ((apVhtCap >> 23) & 7) > af) af = (apVhtCap >> 23) & 7;
+         p[7] = (uint8_t)(af | (mm << 2));       // ampdu: factor | density
+-        p[10] = af;                             // max_ampdu_len
++        if (!is7902) p[10] = af;                // max_ampdu_len (Connac3 only)
+     }
+     // Linux mt7925_mcu_sta_cmd order: BASIC, PHY, HT, VHT, ..., RA, STATE, MLD, HDR_TRANS
+     if (ht) {
+@@ -260,29 +326,97 @@ int WTLWireless::staRec(uint8_t state, bool newly, uint16_t aidArg) {
+         put16(v + 10, (uint16_t)(apVhtTx | 0xfff0));
+     }
+     uint8_t *ra = m.tlv(1, 16);                 // STA_REC_RA
+-    put16(ra + 4, (uint16_t)(apSupp << 6));     // RA_LEGACY_OFDM
++    uint16_t raLegacy = (uint16_t)(apSupp << 6); // RA_LEGACY_OFDM
++    if (is7902 && tgtCh <= 14) {
++        uint8_t cckSupp = (uint8_t)((apBasic >> 8) & 0x0f);
++        if (!cckSupp) cckSupp = 0x0f;
++        raLegacy |= cckSupp;
++    }
++    put16(ra + 4, raLegacy);
+     if (ht) { ra[6] = apRxMcs[0]; ra[7] = apNss > 1 ? apRxMcs[1] : 0; }   // HT MCS the AP can receive
+-    uint8_t *st = m.tlv(7, 16);                 // STA_REC_STATE (v2)
+-    st[4] = state;
+-    if (vht) st[12] = (uint8_t)(chBw | (apNss << 4));                      // vht_opmode: bandwidth | rx_nss
+-    if (state) {
+-        uint8_t *ml = m.tlv(0x20, 28);          // STA_REC_MLD
+-        memcpy(ml + 4, tgtBssid, 6);
+-        put16(ml + 10, AP_WCID);
+-        put16(ml + 14, AP_WCID);
+-        ml[16] = 1;
+-        put16(ml + 20, AP_WCID);
+-        ml[22] = BSS_IDX;
++    if (is7902) {
++        uint8_t *st = m.tlv(7, 12);             // STA_REC_STATE (Connac2: 12 bytes)
++        st[8] = (state == 2) ? 2 : 1;
++        if (vht) st[9] = (uint8_t)(chBw | ((apNss ? apNss - 1 : 0) << 4));
++        uint8_t *wtbl = nullptr;
++        uint8_t *wh = m.wtblInit(AP_WCID, 1, &wtbl);
++        uint8_t *g = m.wtblTlv(wtbl, wh, 0, 20);   // WTBL_GENERIC
++        memcpy(g + 4, tgtBssid, 6);
++        g[10] = 0;
++        g[13] = ht ? 1 : 0;
++        put16(g + 16, state == 2 ? aidArg : 0);
++        uint8_t *wrx = m.wtblTlv(wtbl, wh, 1, 12); // WTBL_RX
++        wrx[5] = 1; wrx[6] = 1; wrx[7] = 1;
++        uint8_t *htr = m.wtblTlv(wtbl, wh, 6, 8);  // WTBL_HDR_TRANS
++        htr[4] = 1; htr[5] = 0; htr[6] = 1;        // to_ds=1, no_rx_trans=1
++        if (ht) {
++            uint8_t *wht = m.wtblTlv(wtbl, wh, 2, 12); // WTBL_HT
++            wht[4] = 1;
++            wht[5] = (apHtCap & 0x0001) ? 1 : 0;
++            wht[6] = af;
++            wht[7] = mm;
++            if (vht) {
++                uint8_t *wvht = m.wtblTlv(wtbl, wh, 3, 12); // WTBL_VHT
++                wvht[4] = (apVhtCap & 0x0010) ? 1 : 0;
++                wvht[6] = 1;
++            }
++            m.wtblTlv(wtbl, wh, 13, 8);         // WTBL_SMPS
++        }
++    } else {
++        uint8_t *st = m.tlv(7, 16);             // STA_REC_STATE (v2, Connac3)
++        st[4] = state;
++        if (vht) st[12] = (uint8_t)(chBw | (apNss << 4));                      // vht_opmode: bandwidth | rx_nss
++        if (state) {
++            uint8_t *ml = m.tlv(0x20, 28);          // STA_REC_MLD
++            memcpy(ml + 4, tgtBssid, 6);
++            put16(ml + 10, AP_WCID);
++            put16(ml + 14, AP_WCID);
++            ml[16] = 1;
++            put16(ml + 20, AP_WCID);
++            ml[22] = BSS_IDX;
++        }
++        uint8_t *h = m.tlv(0x2b, 8);                // STA_REC_HDR_TRANS: from_ds 0, to_ds 1, no RX header translation
++        h[5] = 1;
++        h[6] = 1;
++    }
++    return uniCmd(UNI_STA_REC_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
++}
++
++// Connac2 (MT7902) broadcast/multicast WCID (BMC_WCID = 19, muar_idx 0x0e) station record for GTK decryption
++int WTLWireless::staBmcRec(bool enable, uint16_t aidArg) {
++    Msg m;
++    m.init(8);
++    m.b[0] = BSS_IDX;
++    m.b[1] = BMC_WCID & 0xff;
++    m.b[4] = 1;
++    m.b[5] = 0x0e;
++    m.b[6] = BMC_WCID >> 8;
++    uint8_t *b = m.tlv(0, 20);                  // STA_REC_BASIC
++    put32(b + 4, 0x00010020);                   // CONNECTION_INFRA_BC
++    b[8] = enable ? 2 : 0;
++    if (enable) {
++        put16(b + 10, aidArg);
++        memcpy(b + 12, tgtBssid, 6);
++    }
++    put16(b + 18, enable ? 3 : 1);
++    uint8_t *wtbl = nullptr;
++    uint8_t *wh = m.wtblInit(BMC_WCID, 1, &wtbl);
++    if (enable) {
++        uint8_t *g = m.wtblTlv(wtbl, wh, 0, 20);
++        memcpy(g + 4, tgtBssid, 6);
++        g[10] = 0x0e;
++        uint8_t *wrx = m.wtblTlv(wtbl, wh, 1, 12);
++        wrx[5] = 1; wrx[6] = 1; wrx[7] = 1;
++        uint8_t *htr = m.wtblTlv(wtbl, wh, 6, 8);
++        htr[4] = 1; htr[5] = 0; htr[6] = 1;
+     }
+-    uint8_t *h = m.tlv(0x2b, 8);                // STA_REC_HDR_TRANS: from_ds 0, to_ds 1, no RX header translation
+-    h[5] = 1;
+-    h[6] = 1;
+     return uniCmd(UNI_STA_REC_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
+ }
+ 
+ // The disable form of the station record (mt76_connac_mcu_sta_basic_tlv with enable = false): conn_state
+ // DISCONNECT, extra info VER only. Sent when we leave or lose the AP, before the next joinStart adds a new record.
+ int WTLWireless::staRemove() {
++    bool is7902 = (chip && chip->id == 0x7902);
+     Msg m;
+     m.init(8);
+     m.b[0] = BSS_IDX;
+@@ -296,12 +430,40 @@ int WTLWireless::staRemove() {
+     put16(b + 10, 0);
+     memcpy(b + 12, tgtBssid, 6);
+     put16(b + 18, 1);                           // EXTRA_INFO_VER
+-    return uniCmd(UNI_STA_REC_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
++    if (is7902) m.wtblInit(AP_WCID, 1, nullptr);
++    int rc = uniCmd(UNI_STA_REC_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
++    if (is7902) staBmcRec(false, 0);
++    return rc;
+ }
+ 
+ // STA_REC_BA (mt7925_mcu_sta_ba): tid, ba_type (1 originator, 2 recipient), amsdu, ba_en = enable << tid,
+ // ssn, winsize
+ int WTLWireless::staBa(uint8_t tid, uint16_t ssn, uint16_t win, bool tx, bool enable) {
++    if (chip && chip->id == 0x7902) {
++        Msg wm;
++        wm.init(8);
++        wm.b[0] = BSS_IDX;
++        wm.b[1] = AP_WCID & 0xff;
++        wm.b[4] = 1;
++        wm.b[6] = AP_WCID >> 8;
++        uint8_t *wtbl = nullptr;
++        uint8_t *wh = wm.wtblInit(AP_WCID, 2, &wtbl); // WTBL_SET = 2
++        uint8_t *wba = wm.wtblTlv(wtbl, wh, 8, 28);    // WTBL_BA = 8
++        wba[4] = tid;
++        wba[5] = tx ? 1 : 2;
++        put16(wba + 12, enable ? win : 0);
++        if (tx) {
++            put16(wba + 8, enable ? ssn : 0);
++            wba[10] = enable ? 1 : 0;
++        } else {
++            memcpy(wba + 14, tgtBssid, 6);
++            wba[20] = tid;
++            wba[21] = 0;
++            wba[22] = 1;
++        }
++        int wrc = uniCmd(UNI_STA_REC_UPDATE, wm.b, wm.n, false, nullptr, 0, nullptr);
++        if (wrc) return wrc;
++    }
+     Msg m;
+     m.init(8);
+     m.b[0] = BSS_IDX;
+@@ -331,6 +493,26 @@ int WTLWireless::staKey(bool pairwise, uint8_t keyId, const uint8_t *key, uint8_
+     m.b[4] = 1;                                 // is_tlv_append
+     m.b[5] = pairwise ? 0 : 0x0e;               // muar_idx: omac 0 for a station, 0xe for the broadcast record
+     m.b[6] = wcid >> 8;
++    if (chip && chip->id == 0x7902) {
++        // Connac2 (MT7902 / MT7921): STA_REC_KEY_V2 (tag 0x11 = 17, len = 44 on SET_KEY or 8 on DISABLE_KEY)
++        uint8_t *k = m.tlv(0x11, add ? 44 : 8);
++        k[4] = add ? 0 : 1;                     // SET_KEY = 0, DISABLE_KEY = 1
++        k[5] = add ? 1 : 0;                     // n_cipher
++        if (add) {
++            k[8] = (keyLen == 32) ? 4 : 5;      // MCU_CIPHER_AES_CCMP = 5, MCU_CIPHER_TKIP = 4
++            k[9] = 36;                          // sizeof(sec_key)
++            k[10] = keyId;
++            k[11] = keyLen;
++            memcpy(k + 12, key, keyLen);
++            if (keyLen == 32) {
++                memcpy(k + 12 + 16, key + 24, 8);
++                memcpy(k + 12 + 24, key + 16, 8);
++            }
++        }
++        int rc = uniCmd(UNI_STA_REC_UPDATE, m.b, m.n, false, nullptr, 0, nullptr);
++        mtk_zero(m.b, sizeof(m.b));
++        return rc;
++    }
+     uint8_t *k = m.tlv(STA_REC_KEY_V3, 68);
+     k[4] = add ? 1 : 0;                         // add
+     k[5] = pairwise ? 1 : 0;                    // tx_key
+@@ -355,6 +537,23 @@ int WTLWireless::staKey(bool pairwise, uint8_t keyId, const uint8_t *key, uint8_
+     return rc;
+ }
+ 
++// Channel switch command (MCU_EXT_CMD_CHANNEL_SWITCH 0x08 on EXT_CID 0xed)
++int WTLWireless::chanSwitch(uint8_t ch, uint8_t center, uint8_t bw) {
++    if (!(chip && chip->id == 0x7902)) return 0;
++    uint8_t req[76] = {};
++    req[0] = ch;
++    req[1] = center;
++    req[2] = bw;
++    req[3] = nicNss ? nicNss : 1;
++    req[4] = nicNss ? nicNss : 1;                // CHANNEL_SWITCH takes rx stream count per mt7921_mcu_set_chan_info
++    req[5] = 0;                                  // CH_SWITCH_NORMAL
++    req[6] = 0;                                  // band_idx
++    req[10] = (ch > 14 ? 1 : 0);                 // channel_band (0: 2.4G, 1: 5G)
++    req[17] = bw;
++    req[18] = center;
++    return ceCmd(0xed, 0x08 /* CHANNEL_SWITCH */, req, sizeof(req), false, true);
++}
++
+ int WTLWireless::roc(bool acquire) {
+     uint8_t req[4 + 24] = {};
+     uint8_t *t = req + 4;
+@@ -366,10 +565,17 @@ int WTLWireless::roc(bool acquire) {
+         put16(t + 2, 24);
+         t[4] = BSS_IDX;
+         t[5] = rocTok;
++        uint8_t center = (chip && chip->id == 0x7902) ? tgtCh : (chCenter ? chCenter : tgtCh);
++        uint8_t sco = 0;
++        if (!(chip && chip->id == 0x7902)) {
++            if (tgtCh < center) sco = 1;
++            else if (tgtCh > center) sco = 3;
++        }
+         t[6] = tgtCh;
++        t[7] = sco;
+         t[8] = tgtCh > 14 ? 2 : 1;
+-        t[10] = tgtCh;
+-        t[13] = tgtCh;
++        t[10] = center;
++        t[13] = center;
+         t[15] = 0;                              // reqtype JOIN
+         put32(t + 16, 5000);
+         t[20] = 0xff;
+@@ -383,6 +589,22 @@ int WTLWireless::roc(bool acquire) {
+     return uniCmd(UNI_ROC, req, 4 + 12, false, nullptr, 0, nullptr);
+ }
+ 
++// mt792x_mac_set_timing (mt792x_mac.c): configure 2.4G vs 5G PLCP/CCA/SIFS/CFEND timing
++void WTLWireless::macSetTiming(uint8_t ch) {
++    bool is2g = ch <= 14;
++    uint32_t sifs = is2g ? 10u : 16u;
++    uint32_t slot = 9u;
++    uint32_t cck = (231u & 0xffffu) | ((48u & 0xffffu) << 16);
++    uint32_t ofdm = (60u & 0xffffu) | ((28u & 0xffffu) << 16);
++    rmw(0x820e3080, 0, (1u << 8) | (1u << 9));               // MT_ARB_SCR(0): TX_DISABLE | RX_DISABLE
++    IODelay(1);
++    wr(0x820e4090, cck);                                      // MT_TMAC_CDTR(0)
++    wr(0x820e4094, ofdm);                                     // MT_TMAC_ODTR(0)
++    wr(0x820e40a4, 360u | (2u << 10) | (sifs << 16) | (slot << 24)); // MT_TMAC_ICR0(0)
++    rmw(0x820e2084, 0x3fffu, 0x49u);                          // MT_AGG_ACR0(0): OFDM 24M
++    rmw(0x820e3080, (1u << 8) | (1u << 9), 0);                // re-enable TX & RX
++}
++
+ // Fixed-rate table (idx 14..25: CCK 1/2/5.5/11, OFDM 6..54) and WTBL admission counters (m3HwPrep)
+ void WTLWireless::hwPrep() {
+     static const uint16_t rates[12] = {0, 1, 2, 3, (1 << 6) | 11, (1 << 6) | 15, (1 << 6) | 10, (1 << 6) | 14,
+@@ -393,44 +615,65 @@ void WTLWireless::hwPrep() {
+         wr(WTBL_ITCR, (1u << 16) | (1u << 31) | (uint32_t)(14 + i));
+     }
+     static const uint16_t wcids[2] = {BMC_WCID, AP_WCID};
++    uint32_t wtblReg = (chip && chip->id == 0x7902) ? 0x820d4230 : WTBL_UPDATE;
++    uint32_t clearBit = (chip && chip->id == 0x7902) ? (1u << 12) : (1u << 14);
++    uint32_t mask = (chip && chip->id == 0x7902) ? 0x3ff : 0xfff;
+     for (int i = 0; i < 2; i++) {
+-        rmw(WTBL_UPDATE, 0xfff | (1u << 14), wcids[i] | (1u << 14));
+-        pollMsec(WTBL_UPDATE, 1u << 31, 0, 50, 1);
++        rmw(wtblReg, mask | clearBit, wcids[i] | clearBit);
++        pollMsec(wtblReg, 1u << 31, 0, 50, 1);
+     }
+ }
+ 
+-// Association request body: capability (ESS | short slot, Privacy for WPA2), listen interval 10, SSID, rates,
+-// the RSN element for a WPA2-PSK target (after the rates, before HT Capabilities: 802.11 element order), and with
+-// ht the HT and VHT capabilities of the MT7925 (mt7925/init.c, 2 streams, no beamforming, no A-MSDU above
+-// 3839 bytes) plus the WMM information element.
++// Association request body: capability (ESS | Privacy | Short Preamble/Slot), listen interval 10, SSID, rates,
++// the RSN element for a WPA2-PSK target, HT/VHT caps (matching card stream count) plus WMM IE.
+ uint8_t *WTLWireless::assocIes(uint8_t *p, bool ht) {
+-    uint16_t cap = tgtCh > 14 ? 0x0401 : 0x0421;
++    uint16_t cap = 0x0001;                      // ESS
+     if (tgtRsn) cap |= 0x0010;                  // Privacy
++    if (tgtCap & 0x0020) cap |= 0x0020;         // Short Preamble
++    if (tgtCap & 0x0400) cap |= 0x0400;         // Short Slot Time
+     put16(p, cap); p += 2;
+     put16(p, 10); p += 2;
+     uint8_t sl = tgtSsidLen;
+     *p++ = 0; *p++ = sl; memcpy(p, tgtSsid, sl); p += sl;
+-    static const uint8_t rates5[8] = {0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c};
+-    static const uint8_t rates2[8] = {0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24};
+-    static const uint8_t ext2[4] = {0x30, 0x48, 0x60, 0x6c};
+-    *p++ = 1; *p++ = 8; memcpy(p, tgtCh > 14 ? rates5 : rates2, 8); p += 8;
+-    if (tgtCh <= 14) { *p++ = 50; *p++ = 4; memcpy(p, ext2, 4); p += 4; }
++    const uint8_t *apRates = nullptr, *apExtRates = nullptr;
++    for (const uint8_t *ie = tgtIe, *end = tgtIe + tgtIeLen; ie + 2 <= end && ie + 2 + ie[1] <= end; ie += 2 + ie[1]) {
++        if (ie[0] == 1 && ie[1] <= 8) apRates = ie;
++        else if (ie[0] == 50) apExtRates = ie;
++    }
++    if (apRates) {
++        memcpy(p, apRates, (size_t)(2 + apRates[1]));
++        p += 2 + apRates[1];
++        if (apExtRates) {
++            memcpy(p, apExtRates, (size_t)(2 + apExtRates[1]));
++            p += 2 + apExtRates[1];
++        }
++    } else {
++        static const uint8_t rates5[8] = {0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c};
++        static const uint8_t rates2[8] = {0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24};
++        static const uint8_t ext2[4] = {0x30, 0x48, 0x60, 0x6c};
++        *p++ = 1; *p++ = 8; memcpy(p, tgtCh > 14 ? rates5 : rates2, 8); p += 8;
++        if (tgtCh <= 14) { *p++ = 50; *p++ = 4; memcpy(p, ext2, 4); p += 4; }
++    }
+     if (tgtRsn) p += mtk_rsn_ie_psk(p, tgtGroup);
+     if (!ht) return p;
+     *p++ = 45; *p++ = 26;                       // HT Capabilities
+     uint8_t *h = p;
+     bzero(h, 26);
+-    put16(h, 0x0001 | 0x0002 | 0x000c | 0x0020 | 0x0040 | 0x0100);  // LDPC, 20/40, SM PS off, SGI20/40, RX STBC 1
++    uint16_t htCap = 0x0001 | 0x000c | 0x0020 | 0x0100; // LDPC, SM PS off, SGI20, RX STBC 1
++    if (chBw) htCap |= 0x0002 | 0x0040;                 // 20/40, SGI40
++    put16(h, htCap);
+     h[2] = 0x03;                                // A-MPDU: 64 KB, no density restriction
+-    h[3] = 0xff; h[4] = 0xff;                   // RX MCS 0-15
++    h[3] = 0xff;                                // RX MCS 0-7
++    h[4] = (nicNss > 1) ? 0xff : 0x00;          // RX MCS 8-15 only when > 1 stream
+     h[15] = 0x01;                               // TX MCS set defined
+     p += 26;
+-    if (apVht) {
++    if (apVht && tgtCh > 14) {
+         *p++ = 191; *p++ = 12;                  // VHT Capabilities
++        uint16_t vhtMcs = (nicNss > 1) ? 0xfffa : 0xfffe;
+         put32(p, 0x10 | 0x20 | 0x80 | 0x100 | (7u << 23));                // RXLDPC, SGI80, TX STBC, RX STBC 1, A-MPDU 1 MB
+-        put16(p + 4, 0xfffa);                   // RX MCS 0-9, 2 streams
++        put16(p + 4, vhtMcs);
+         put16(p + 6, 0);
+-        put16(p + 8, 0xfffa);                   // TX MCS 0-9, 2 streams
++        put16(p + 8, vhtMcs);
+         put16(p + 10, 0);
+         p += 12;
+     }
+@@ -451,8 +694,15 @@ void WTLWireless::mgmtHeader(uint8_t *f, uint8_t fc0) {
+ 
+ // Open-system authentication: algorithm 0, transaction 1. The response is caught by noteMgmt (wantFc 0xb0).
+ void WTLWireless::sendAuth() {
++    if (chip && chip->id == 0x7902) rxFilterPromisc();
++    static uint16_t authSeq = 0;
++    authSeq = (authSeq + 1) & 0xfff;
+     uint8_t f[30];
+     mgmtHeader(f, 0xb0);
++    if (chip && chip->id == 0x7902) {
++        put16(f + 2, 0x013a);                   // Duration/ID: 314 us
++        put16(f + 22, (uint16_t)(authSeq << 4));
++    }
+     put16(f + 24, 0); put16(f + 26, 1); put16(f + 28, 0);
+     mgmtLen = 0;
+     wantFc = 0xb0;
+@@ -463,8 +713,15 @@ void WTLWireless::sendAuth() {
+ 
+ // Association request (HT/VHT + WMM on the first pass when the AP offers HT, legacy on the second)
+ void WTLWireless::sendAssoc() {
++    if (chip && chip->id == 0x7902) rxFilterPromisc();
++    static uint16_t assocSeq = 0;
++    assocSeq = (assocSeq + 1) & 0xfff;
+     uint8_t f[320];
+     mgmtHeader(f, 0x00);
++    if (chip && chip->id == 0x7902) {
++        put16(f + 2, 0x013a);
++        put16(f + 22, (uint16_t)(assocSeq << 4));
++    }
+     uint8_t *p = assocIes(f + 24, joinHtPass);
+     mgmtLen = 0;
+     wantFc = 0x10;
+@@ -500,6 +757,11 @@ bool WTLWireless::joinStart(int idx) {
+     mgmtLen = 0;
+     parseAp();
+     hwPrep();
++    if (chip && chip->id == 0x7902) {
++        rxFilterPromisc();
++        setNum("MtkW5ChanSwitch", (uint32_t)chanSwitch(tgtCh, chCenter, chBw));
++        macSetTiming(tgtCh);
++    }
+     if (chip->quirks & MTK_Q_BAND_IDX) {        // mt7927_reconfig_band on every channel context assign: DEV_INFO off, new band, on
+         devInfo(false);
+         devBand = tgtCh > 14 ? 1 : 0;
+@@ -509,6 +771,7 @@ bool WTLWireless::joinStart(int idx) {
+     setNum("MtkW5BssAdd", (uint32_t)bssInfo(false));
+     setNum("MtkW5StaNone", (uint32_t)staRec(0, true, 0));
+     setNum("MtkW5Roc", (uint32_t)roc(true));
++    if (chip && chip->id == 0x7902) rxFilterPromisc();
+     rocHeld = true;
+     joinHtPass = htOn && apHt;
+     joinTries = 0;
+@@ -584,6 +847,7 @@ void WTLWireless::joinService() {
+             }
+             setNum("MtkW5BssUp", (uint32_t)bssInfo(true));
+             setNum("MtkW5StaAssoc", (uint32_t)staRec(2, false, aid));
++            if (chip && chip->id == 0x7902) setNum("MtkW5StaBmc", (uint32_t)staBmcRec(true, aid));
+             if (!tgtRsn) { roc(false); rocHeld = false; }   // WPA2: joinUp releases it (mt76 fddc43d)
+             linkUp = true;
+             joinedOnce = true;
+@@ -869,6 +1133,11 @@ int WTLWireless::coreJoin(const mtk_join_params *p) {
+     lastResult = MTK_JOIN_PENDING;
+     if (joinState) switchPending = true;
+     cmKick = true;
++    if (cmPick() < 0) {
++        lastResult = MTK_JOIN_PENDING;
++        scanWanted = true;
++        cmLastScanAt = 0;
++    }
+     return 0;
+ }
+ 
+diff --git a/src/core/MtkNet.cpp b/src/core/MtkNet.cpp
+index 74804f9..3d13a8a 100644
+--- a/src/core/MtkNet.cpp
++++ b/src/core/MtkNet.cpp
+@@ -92,13 +92,43 @@ void WTLWireless::txQueue(uint32_t flen, uint8_t qIdx, uint8_t ftype, uint8_t st
+     uint32_t pa = txData.bufs.iova + slot * txData.bufSize;
+     bzero(w, 128);
+     put32(w + 0, (flen + 32) | (0u << 23) | ((uint32_t)qIdx << 25));            // TX_BYTES, PKT_FMT CT, Q_IDX
+-    put32(w + 4, AP_WCID | (2u << 14) | ((hdrLen / 2) << 16) | ((uint32_t)(tid & 0xf) << 21) |
+-                 (rate ? 1u << 31 : 0));                                       // WLAN_IDX, HDR 802.11, HDR_INFO, TID, FIXED_RATE
+-    put32(w + 8, ((uint32_t)ftype << 4) | stype);                                 // FRAME_TYPE, SUB_TYPE
++    bool is7902 = (chip && chip->id == 0x7902);
++    if (is7902) {
++        put32(w + 4, (1u << 31) | AP_WCID | (2u << 16) | (((hdrLen / 2) & 0x1f) << 11) | ((uint32_t)(tid & 0x7) << 20));
++        uint32_t d2 = ((uint32_t)ftype << 4) | stype | (mcast ? (1u << 10) : 0) | (rate ? (1u << 31) : 0);
++        if (ftype == 0) d2 |= (1u << 13);                                      // MT_TXD2_HTC_VLD
++        put32(w + 8, d2);
++    } else {
++        put32(w + 4, AP_WCID | (2u << 14) | ((hdrLen / 2) << 16) | ((uint32_t)(tid & 0xf) << 21) |
++                     (rate ? 1u << 31 : 0));                                   // WLAN_IDX, HDR 802.11, HDR_INFO, TID, FIXED_RATE
++        put32(w + 8, ((uint32_t)ftype << 4) | stype);                          // FRAME_TYPE, SUB_TYPE
++    }
+     // BA_DISABLE with TX status or a fixed rate, as at the end of mt7925_mac_write_txwi; PROTECT_FRAME with a key
+-    put32(w + 12, (15u << 11) | (mcast ? 1u << 4 : 0) | ((status || rate) ? 1u << 28 : 0) | (protect ? 1u << 1 : 0));
+-    put32(w + 20, status ? (3 | (1u << 10)) : 0);                                 // PID, TX_STATUS_HOST
+-    put32(w + 24, (1u << 2) | (1u << 4) | (1u << 3) | ((uint32_t)rate << 16));    // DAS, MSDU_CNT 1, DIS_MAT, TX_RATE
++    uint32_t d3 = (15u << 11) | (mcast ? 1u << 4 : 0) | ((status || rate) ? 1u << 28 : 0) | (protect ? 1u << 1 : 0);
++    if (is7902 && ftype == 0) {
++        uint16_t sn = (le16(w + 128 + 22) >> 4) & 0xfff;
++        d3 |= (1u << 31) | ((uint32_t)sn << 16);                               // MT_TXD3_SN_VALID | MT_TXD3_SEQ
++    }
++    put32(w + 12, d3);
++    put32(w + 20, status ? (3 | (1u << 10)) : 0);                              // PID, TX_STATUS_HOST
++    if (is7902) {
++        uint32_t txRate = 0;
++        if (rate) {
++            if (tgtCh > 14) {
++                if (rate == RATE_IDX_OFDM12) txRate = (1u << 6) | 10;
++                else if (rate == RATE_IDX_OFDM24) txRate = (1u << 6) | 9;
++                else txRate = (1u << 6) | 11;                                  // OFDM 6 Mbps
++            } else {
++                txRate = (rate == RATE_IDX_OFDM12) ? 1 : 0;                    // CCK 2M / 1M
++            }
++            put32(w + 24, (1u << 2) | (txRate << 16));
++            put32(w + 28, (24u << 11) | ((uint32_t)ftype << 20) | ((uint32_t)stype << 16));
++        } else {
++            put32(w + 28, ((uint32_t)ftype << 20) | ((uint32_t)stype << 16));
++        }
++    } else {
++        put32(w + 24, (1u << 2) | (1u << 4) | (1u << 3) | ((uint32_t)rate << 16));    // DAS, MSDU_CNT 1, DIS_MAT, TX_RATE
++    }
+     put16(w + 32, (uint16_t)(slot | 0x8000));                                     // txp.msdu_id[0] = token | VALID
+     put32(w + 40, pa + 128);                                                      // txp.ptr[0].buf0
+     put16(w + 44, (uint16_t)(flen | 0x8000));                                     // len0 | LAST
+@@ -108,6 +138,7 @@ void WTLWireless::txQueue(uint32_t flen, uint8_t qIdx, uint8_t ftype, uint8_t st
+     d[2] = 0;
+     d[3] = 0;
+     d[1] = (64u << 16) | DMA_CTL_LAST_SEC0;                                       // SD_LEN0 = TXD + txp
++    txData.desc.toDevice();
+     txBusy[slot] = true;
+     txBusyAt[slot] = ticks;
+     txInFlight++;
+@@ -123,6 +154,7 @@ bool WTLWireless::txMgmt(const uint8_t *frame, uint32_t len, uint8_t subtype, ui
+     if (len > 1900 || len < 24) return false;
+     if (!txSlotReady(true)) return false;                              // ring full: do not overwrite the head slot
+     memcpy(txData.bufs.va + txData.head * txData.bufSize + 128, frame, len);
++    if (chip && chip->id == 0x7902 && qIdx == 0) qIdx = 0x10;
+     txQueue(len, qIdx, 0, subtype, RATE_IDX_OFDM6, false, true, 24, tid);
+     for (int t = 0; t < 2000; t++) {
+         if ((rawRead(txData.regs + 12) & 0xffff) == txData.head) return true;
+@@ -134,7 +166,25 @@ bool WTLWireless::txMgmt(const uint8_t *frame, uint32_t len, uint8_t subtype, ui
+ // mt7925_mac_tx_free: release the tokens (slot indexes) listed in a TXRX_NOTIFY packet
+ void WTLWireless::txFree(const uint8_t *p, uint32_t len) {
+     txFreeEvents++;
+-    if (len < 8 || ((le32(p + 4) >> 16) & 0xf) < 4) { txFreeBadVer++; return; }
++    if (len < 8) return;
++    if (chip && chip->id == 0x7902) {
++        // Connac2 tx free event (mt76_connac2_mac.h / mt7921_mac_tx_free)
++        uint32_t count = le16(p + 2) & 0x3ff;
++        for (uint32_t o = 8; o + 4 <= len && count > 0; o += 4) {
++            uint32_t info = le32(p + o);
++            if (info & (1u << 31)) { count++; continue; }
++            uint32_t msdu = (info >> 16) & 0x7fff;
++            uint8_t stat = (info >> 13) & 3;
++            if (stat) txFailed++;
++            if (msdu < txData.n && txBusy[msdu]) {
++                txRelease((uint16_t)msdu);
++                txFreed++;
++            }
++            count--;
++        }
++        return;
++    }
++    if (((le32(p + 4) >> 16) & 0xf) < 4) { txFreeBadVer++; return; }
+     uint32_t total = (le32(p) >> 16) & 0x3ff, count = 0;
+     for (uint32_t o = 8; o + 4 <= len && count < total; o += 4) {
+         uint32_t info = le32(p + o);
+@@ -165,18 +215,27 @@ void WTLWireless::txFree(const uint8_t *p, uint32_t len) {
+ void WTLWireless::rxFrame(const uint8_t *p, uint32_t len) {
+     if (!(rxCtrl & DMA_CTL_LAST_SEC0)) { rxPartial++; return; }
+     if (len < 32) { rxBad++; return; }
++    bool is7902 = (chip && chip->id == 0x7902);
+     uint32_t rxd0 = le32(p), rxd1 = le32(p + 4), rxd2 = le32(p + 8), rxd3 = le32(p + 12);
++    uint32_t rxd4 = is7902 ? le32(p + 16) : 0;
+     uint32_t total = rxd0 & 0xffff;
+     if (total && total < len) len = total;
+     if (rxd2 & ((1u << 23) | (1u << 24))) { rxBad++; return; }        // AMSDU_ERR, MAX_LEN_ERROR
+-    if (rxd3 & (1u << 24)) { rxBad++; return; }                       // FCS_ERR
++    if (is7902) {
++        if (rxd1 & (1u << 27)) { rxBad++; return; }                    // MT_RXD1_NORMAL_FCS_ERR
++    } else {
++        if (rxd3 & (1u << 24)) { rxBad++; return; }                    // FCS_ERR
++    }
+     if (rxd1 & ((1u << 25) | (1u << 26))) { rxIcvErr++; return; }     // ICV / CCMP MIC / TKIP MIC error
+-    uint32_t secMode = (rxd2 >> 16) & 0x1f;                           // RXD2 SEC_MODE: 0 none, 2 TKIP, 4 CCMP
++    uint32_t secMode = is7902 ? ((rxd1 >> 16) & 0x1f) : ((rxd2 >> 16) & 0x1f);
+     bool decrypted = secMode != 0 && !(rxd1 & ((1u << 23) | (1u << 24)));   // and no CM / CLM error
+     bool hasPn = false;
+     uint64_t pn = 0;
+-    if (rxd1 & (1u << 16)) {                                          // group 1: the PN, little-endian in bytes 0..5
+-        uint32_t g1 = 32 + ((rxd1 & (1u << 19)) ? 16 : 0);            // after group 4 when present
++    uint32_t grp1Bit = is7902 ? (1u << 11) : (1u << 16);
++    uint32_t grp4Bit = is7902 ? (1u << 14) : (1u << 19);
++    uint32_t baseRxd = is7902 ? 24 : 32;
++    if (rxd1 & grp1Bit) {                                             // group 1: the PN, little-endian in bytes 0..5
++        uint32_t g1 = baseRxd + ((rxd1 & grp4Bit) ? 16 : 0);          // after group 4 when present
+         if (g1 + 16 <= len) {
+             for (int i = 5; i >= 0; i--) pn = pn << 8 | p[g1 + i];
+             hasPn = true;
+@@ -187,7 +246,8 @@ void WTLWireless::rxFrame(const uint8_t *p, uint32_t len) {
+     const uint8_t *f = p + off;
+     uint32_t flen = len - off;
+ 
+-    if (rxd2 & (1u << 7)) {                                           // HDR_TRANS: the firmware made it 802.3
++    uint32_t hdrTransBit = is7902 ? (1u << 13) : (1u << 7);
++    if (rxd2 & hdrTransBit) {                                         // HDR_TRANS: the firmware made it 802.3
+         if (rxd2 & (1u << 25)) { rxBad++; return; }
+         rxTrans++;
+         rxTranslated(p, len, f, flen, rxd1, secMode, decrypted, hasPn, pn);
+@@ -240,6 +300,7 @@ void WTLWireless::rxFrame(const uint8_t *p, uint32_t len) {
+         h += 2;                                                       // QoS control
+         if (f[24] & 0x80) { rxAmsdu++; return; }                      // A-MSDU (not advertised beyond 3839, dropped)
+         if (f[1] & 0x80) h += 4;                                      // HT control (Order)
++        if (is7902 && (rxd4 & 3) != 0) h += 2;                        // mt7921_mac_fill_rx: HW de-agg A-MSDU 2B pad
+     }
+     if (flen < h + 8) { rxBad++; return; }
+     const uint8_t *l = f + h;
+@@ -329,7 +390,10 @@ void WTLWireless::txStatus(const uint8_t *p, uint32_t len) {
+ // sequence number and a PN, so they pass reorder and the replay check as one unit (mt76_rx_release_burst).
+ void WTLWireless::rxTranslated(const uint8_t *p, uint32_t len, const uint8_t *f, uint32_t flen, uint32_t rxd1,
+                                uint32_t secMode, bool decrypted, bool hasPn, uint64_t pn) {
+-    bool group = (f[0] & 1) != 0, g4 = (rxd1 & (1u << 19)) && len >= 48;
++    bool is7902 = (chip && chip->id == 0x7902);
++    uint32_t g4Bit = is7902 ? (1u << 14) : (1u << 19);
++    uint32_t g4Off = is7902 ? 24u : 32u;
++    bool group = (f[0] & 1) != 0, g4 = (rxd1 & g4Bit) && len >= g4Off + 16;
+     uint32_t fmt = le32(p + 16) & 3;                                  // RXD4 payload format: 0 MSDU, 3 first, 2 middle, 1 last
+     rxTransLast = secMode | (decrypted ? 0x100u : 0) | (fmt << 12) | (g4 ? 0x10000u : 0) | ((rxd1 & 0xfff) << 20);
+     if (!portOpen) { rxTransDrop++; return; }
+@@ -348,7 +412,7 @@ void WTLWireless::rxTranslated(const uint8_t *p, uint32_t len, const uint8_t *f,
+     uint32_t pnTid = 0;
+     uint16_t seq = 0;
+     if (g4) {                                                         // frame control, sequence control, QoS control
+-        uint32_t v0 = le32(p + 32), v2 = le32(p + 40);
++        uint32_t v0 = le32(p + g4Off), v2 = le32(p + g4Off + 8);
+         seq = (uint16_t)((v2 & 0xffff) >> 4);
+         if ((v0 & 0x8c) == 0x88) {                                    // QoS data
+             uint32_t qos = v2 >> 16;
+@@ -731,8 +795,9 @@ void WTLWireless::publishW6() {
+     snprintf(s, sizeof(s), "state %u joins %u fails %u last %u rejoins %u authtx %u assoctx %u tries %u", joinState, joins,
+              joinFailures, lastResult, rejoins, authTx, assocTx, joinTries);
+     setProperty("MtkW1Join", s);
+-    snprintf(s, sizeof(s), "m1 %u m2 %u m3 %u m4 %u g1 %u g2 %u badmic %u replays %u reinst %u pnreplay %u nopn %u icv %u mismatch %u unprot %u portdrop %u trans %u eapol rx %u tx %u qdrop %u installs %u/%u",
+-             supp.m1, supp.m2, supp.m3, supp.m4, supp.g1, supp.g2, supp.bad_mic, supp.replays, supp.reinstall_skipped, rxPnReplays, rxNoPn,
++    snprintf(s, sizeof(s), "m1 %u(%u) m2 %u(%u) m3 %u(%u) m4 %u(%u) g1 %u g2 %u badmic %u replays %u reinst %u pnreplay %u nopn %u icv %u mismatch %u unprot %u portdrop %u trans %u eapol rx %u tx %u qdrop %u installs %u/%u",
++             supp.m1, secM1Total + supp.m1, supp.m2, secM2Total + supp.m2, supp.m3, secM3Total + supp.m3, supp.m4, secM4Total + supp.m4,
++             supp.g1, supp.g2, supp.bad_mic, supp.replays, supp.reinstall_skipped, rxPnReplays, rxNoPn,
+              rxIcvErr, rxCipherMismatch, rxUnprotDrop, rxPortDrop, rxTransDrop, rxEapol, txEapolCount, eapolQDropped, secInstalls,
+              secInstallFails);
+     setProperty("MtkW2Sec", s);
+diff --git a/src/core/MtkPower.cpp b/src/core/MtkPower.cpp
+index 967e7c0..06cf894 100644
+--- a/src/core/MtkPower.cpp
++++ b/src/core/MtkPower.cpp
+@@ -17,11 +17,12 @@
+ 
+ namespace {
+ constexpr uint8_t UNI_EFUSE_CTRL = 0x2d, UNI_SET_POWER_LIMIT = 0x2c;
+-constexpr uint32_t MT_EE_HW_TYPE = 0xa71, EEPROM_BLOCK = 16;
++constexpr uint32_t MT_EE_HW_TYPE = 0xa71, MT7902_EE_HW_TYPE = 0x55b, EEPROM_BLOCK = 16;
+ constexpr uint32_t SKU_LEN = 449;                 // MT_CONNAC3_SKU_POWER_LIMIT
+ constexpr uint8_t ENVIRON_INDOOR = 1;
+ constexpr uint8_t FW_FEATURE_NON_DL = 1u << 6, FW_TYPE_CLC = 2;
+ 
++inline uint16_t le16(const uint8_t *p) { return (uint16_t)((uint32_t)p[1] << 8 | p[0]); }
+ inline uint32_t le32(const uint8_t *p) { return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]; }
+ inline void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+ inline void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+@@ -29,6 +30,19 @@ inline void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (
+ 
+ // mt7925_mcu_read_eeprom: one byte of the efuse/EEPROM buffer through an EFUSE_CTRL query
+ int WTLWireless::readEeprom(uint32_t offset, uint8_t *val) {
++    if (chip && chip->id == 0x7902) {
++        // Connac2: MCU_EXT_QUERY(EFUSE_ACCESS = 0x01), response: 36B rxd + addr(4) + valid(4) + data[16]
++        uint8_t req[24] = {};
++        put32(req, offset & ~(EEPROM_BLOCK - 1));
++        static uint8_t ev[128];
++        uint32_t evl = 0;
++        int rc = ceCmd(0xed, 0x01, req, sizeof(req), true, true, ev, sizeof(ev), &evl);
++        if (rc) return rc;
++        uint32_t at = 36 + 8 + (offset % EEPROM_BLOCK);
++        if (evl <= at) return -20;
++        *val = ev[at];
++        return 0;
++    }
+     uint8_t req[4 + 4 + 4 + 4 + EEPROM_BLOCK] = {};
+     put16(req + 4, 1);                            // tag
+     put16(req + 6, sizeof(req) - 4);
+@@ -44,13 +58,20 @@ int WTLWireless::readEeprom(uint32_t offset, uint8_t *val) {
+     return 0;
+ }
+ 
++int WTLWireless::mcuRegRead(uint32_t addr) {
++    uint8_t req[8] = {};
++    put32(req, addr);
++    return ceCmd(0xc0 /* MCU_CE_CMD_REG_READ */, 0, req, sizeof(req), true, true);
++}
++
+ // The CLC tables (idx 0 power, 1 power ext) inside the RAM firmware's non-downloaded CLC region
+ int WTLWireless::clcStage() {
+     uint8_t hw = 0;
+-    int rc = readEeprom(MT_EE_HW_TYPE, &hw);
++    bool is7902 = (chip && chip->id == 0x7902);
++    int rc = readEeprom(is7902 ? MT7902_EE_HW_TYPE : MT_EE_HW_TYPE, &hw);
+     setNum("MtkW9EepromHwType", rc ? 0xffff0000u | (uint16_t)rc : hw);
+     if (rc) return -1;
+-    uint8_t encap = hw & 3;
++    uint8_t encap = is7902 ? (hw & 1) : (hw & 3);
+ 
+     const uint32_t fwLen = *chip->ram.len;
+     const uint8_t *fw = chip->ram.data, *trailer = fw + fwLen - 36;
+@@ -71,44 +92,82 @@ int WTLWireless::clcStage() {
+         uint32_t len = le32(c);
+         uint8_t idx = c[4];
+         if (!len || o + len > clcLen) break;
+-        if (idx >= 3) break;                         // ARRAY_SIZE(phy->clc)
+-        if (idx < 2 && !tables[idx] && (c[7] & 3) == encap) tables[idx] = c;   // t0.type encap matches
+         o += len;
++        if (idx >= 3) continue;                      // Linux commit 1a296bfd3e: skip unknown CLC records
++        uint8_t cEncap = is7902 ? (c[7] & 1) : (c[7] & 3);
++        if (idx < 2 && !tables[idx] && (!is7902 || idx != 0 || cEncap == encap) && (is7902 || cEncap == encap))
++            tables[idx] = c;                         // t0.type encap matches
+     }
+ 
+     int sent = 0, failed = 0;
+-    for (int idx = 0; idx < 2; idx++) {
+-        const uint8_t *c = tables[idx];
+-        if (!c) continue;
+-        const uint8_t *data = c + 16;
+-        uint8_t nSeg = c[8];
+-        const uint8_t *pos = data + 16 * nSeg, *last = data + le32(data + 4);
+-        const char *const countries[2] = {country, "00"};
+-        for (const char *cc : countries) {
+-            int matched = 0;
+-            for (const uint8_t *r = pos; r + 8 <= last; r += 8) {
+-                if (r[0] != (uint8_t)cc[0] || r[1] != (uint8_t)cc[1]) continue;
+-                uint8_t segIdx = r[4];
+-                if (!segIdx || segIdx > nSeg) continue;
+-                const uint8_t *seg = data + 16 * (segIdx - 1);
+-                uint32_t sOff = le32(seg + 4), sLen = le32(seg + 8);
+-                static uint8_t msg[84 + 1400];
+-                if (sLen > sizeof(msg) - 84 || 16 + sOff + sLen > le32(c)) { failed++; continue; }
+-                bzero(msg, 84);
+-                put16(msg + 4, 3);                    // tag
+-                put16(msg + 6, (uint16_t)(80 + sLen));   // sizeof(req) + seg len - 4 (upstream after v6.18)
+-                msg[8] = c[5];                        // ver
+-                put16(msg + 10, (uint16_t)sLen);      // size
+-                msg[12] = (uint8_t)idx;
+-                msg[13] = ENVIRON_INDOOR;
+-                msg[16] = r[0]; msg[17] = r[1];       // alpha2
+-                msg[18] = r[2]; msg[19] = r[3];       // type
+-                memcpy(msg + 84, data + sOff, sLen);
+-                if (uniCmd(UNI_SET_POWER_LIMIT, msg, 84 + sLen, false, nullptr, 0, nullptr)) failed++;
+-                else sent++;
+-                matched++;
++    const char *const countries[2] = {country, "00"};
++    if (is7902) {
++        // mt7921_load_clc / __mt7921_mcu_set_clc: sequential mt7921_clc_rule records + MCU_CE_CMD_SET_CLC (0x5c)
++        for (int idx = 0; idx < 2; idx++) {
++            const uint8_t *c = tables[idx];
++            if (!c) continue;
++            uint32_t tblLen = le32(c);
++            const uint8_t *data = c + 16, *end = c + tblLen;
++            for (const char *cc : countries) {
++                int matched = 0;
++                for (const uint8_t *r = data; r + 6 <= end;) {
++                    uint16_t sLen = le16(r + 4);
++                    const uint8_t *payload = r + 6;
++                    r += 6 + sLen;
++                    if (r > end) break;
++                    if (payload[-6] != (uint8_t)cc[0] || payload[-5] != (uint8_t)cc[1]) continue;
++                    static uint8_t msg[76 + 1400];
++                    if (sLen > sizeof(msg) - 76) { failed++; continue; }
++                    bzero(msg, 76);
++                    msg[0] = 1;                       // ver = 1
++                    put16(msg + 2, (uint16_t)(76 + sLen));
++                    msg[4] = (uint8_t)idx;
++                    msg[5] = ENVIRON_INDOOR;
++                    bool clcEvt = (nicChipCap & 1u) != 0; // MT792x_CHIP_CAP_CLC_EVT_EN
++                    if (clcEvt) msg[7] |= 1u;             // CLC_CAP_EVT_EN
++                    msg[8] = payload[-6]; msg[9] = payload[-5];   // alpha2
++                    msg[10] = payload[-4]; msg[11] = payload[-3]; // type
++                    memcpy(msg + 76, payload, sLen);
++                    if (ceCmd(0x5c /* MCU_CE_CMD_SET_CLC */, 0, msg, 76 + sLen, false, clcEvt)) failed++;
++                    else sent++;
++                    matched++;
++                }
++                if (matched) break;                   // "00" only when the country has no rule
++            }
++        }
++    } else {
++        for (int idx = 0; idx < 2; idx++) {
++            const uint8_t *c = tables[idx];
++            if (!c) continue;
++            const uint8_t *data = c + 16;
++            uint8_t nSeg = c[8];
++            const uint8_t *pos = data + 16 * nSeg, *last = data + le32(data + 4);
++            for (const char *cc : countries) {
++                int matched = 0;
++                for (const uint8_t *r = pos; r + 8 <= last; r += 8) {
++                    if (r[0] != (uint8_t)cc[0] || r[1] != (uint8_t)cc[1]) continue;
++                    uint8_t segIdx = r[4];
++                    if (!segIdx || segIdx > nSeg) continue;
++                    const uint8_t *seg = data + 16 * (segIdx - 1);
++                    uint32_t sOff = le32(seg + 4), sLen = le32(seg + 8);
++                    static uint8_t msg[84 + 1400];
++                    if (sLen > sizeof(msg) - 84 || 16 + sOff + sLen > le32(c)) { failed++; continue; }
++                    bzero(msg, 84);
++                    put16(msg + 4, 3);                    // tag
++                    put16(msg + 6, (uint16_t)(80 + sLen));   // sizeof(req) + seg len - 4 (upstream after v6.18)
++                    msg[8] = c[5];                        // ver
++                    put16(msg + 10, (uint16_t)sLen);      // size
++                    msg[12] = (uint8_t)idx;
++                    msg[13] = ENVIRON_INDOOR;
++                    msg[16] = r[0]; msg[17] = r[1];       // alpha2
++                    msg[18] = r[2]; msg[19] = r[3];       // type
++                    memcpy(msg + 84, data + sOff, sLen);
++                    if (uniCmd(UNI_SET_POWER_LIMIT, msg, 84 + sLen, false, nullptr, 0, nullptr)) failed++;
++                    else sent++;
++                    matched++;
++                }
++                if (matched) break;                       // "00" only when the country has no rule
+             }
+-            if (matched) break;                       // "00" only when the country has no rule
+         }
+     }
+     setNum("MtkW9ClcSent", (uint32_t)sent);
+@@ -116,14 +175,50 @@ int WTLWireless::clcStage() {
+     return failed ? -4 : (sent ? 0 : -5);
+ }
+ 
+-// mt7925_mcu_rate_txpower_band: per-channel SKU limits, 3 channels per message
++// Per-channel SKU limits: Connac2 MCU_CE_CMD_SET_RATE_TX_POWER (0x5d, 8/msg) vs Connac3 UNI_SET_POWER_LIMIT (3/msg)
+ int WTLWireless::ratePowerBand(bool is5g, int8_t halfDbm) {
+     static const uint8_t ch2[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
++    static const uint8_t ch5_7902[] = {
++        36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 100, 102, 104, 106, 108, 110,
++        112, 114, 116, 118, 120, 122, 124, 126, 128, 132, 134, 136, 138, 140, 142, 144, 149, 151,
++        153, 155, 157, 159, 161, 165, 169, 173, 177
++    };
+     static const uint8_t ch5[] = {36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 100, 102, 104, 106, 108, 110,
+                                   112, 114, 116, 118, 120, 122, 124, 126, 128, 132, 134, 136, 138, 140, 142, 144, 149, 151,
+                                   153, 155, 157, 159, 161, 163, 165, 167, 169, 173, 175, 177};   // 5.9 GHz since mt76 99265f9a
+-    const uint8_t *list = is5g ? ch5 : ch2;
+-    int n = is5g ? (int)sizeof(ch5) : (int)sizeof(ch2);
++    bool is7902 = (chip && chip->id == 0x7902);
++    const uint8_t *list = is5g ? (is7902 ? ch5_7902 : ch5) : ch2;
++    int n = is5g ? (is7902 ? (int)sizeof(ch5_7902) : (int)sizeof(ch5)) : (int)sizeof(ch2);
++    if (is7902) {
++        // mt76_connac_mcu_rate_txpower_band: batch 8, struct mt76_connac_tx_power_limit_tlv (44B) + n * 162B
++        constexpr uint32_t CONNAC2_SKU_LEN = 161;
++        static uint8_t msg[44 + 8 * (1 + CONNAC2_SKU_LEN)];
++        int failed = 0;
++        for (int i = 0; i < n; i += 8) {
++            int num = n - i < 8 ? n - i : 8;
++            bzero(msg, 44);
++            msg[4] = (uint8_t)num;                    // n_chan
++            msg[5] = is5g ? 2 : 1;                    // band
++            msg[6] = (is5g && i + num >= n) ? 1 : 0;  // last_msg
++            msg[8] = (uint8_t)country[0]; msg[9] = (uint8_t)country[1]; // alpha2
++            uint8_t *p = msg + 44;
++            for (int j = 0; j < num; j++, p += 1 + CONNAC2_SKU_LEN) {
++                p[0] = list[i + j];
++                uint8_t *sku = p + 1;
++                memset(sku, 127, CONNAC2_SKU_LEN);
++                if (!is5g) memset(sku, (uint8_t)halfDbm, 4);                // cck
++                memset(sku + 4, (uint8_t)halfDbm, 8);                       // ofdm
++                memset(sku + 12, (uint8_t)halfDbm, 17);                     // ht (2x8 + mcs32)
++                for (int k = 0; k < 4; k++) memset(sku + 29 + 12 * k, (uint8_t)halfDbm, 10); // vht
++                memset(sku + 77, (uint8_t)halfDbm, 84);                     // he (7x12)
++            }
++            if (ceCmd(0x5d /* MCU_CE_CMD_SET_RATE_TX_POWER */, 0, msg, (uint32_t)(p - msg), false, false))
++                failed++;
++            else if (mcuRegRead(0x820c8000u))         // mt76_connac_mcu_reg_rr(MT_PSE_BASE) to avoid PSE buffer underflow
++                failed++;
++        }
++        return failed;
++    }
+     static uint8_t msg[52 + 3 * (1 + SKU_LEN)];
+     int failed = 0;
+     for (int i = 0; i < n; i += 3) {
+diff --git a/src/core/MtkRegs.cpp b/src/core/MtkRegs.cpp
+index 4bc8bd8..f32541f 100644
+--- a/src/core/MtkRegs.cpp
++++ b/src/core/MtkRegs.cpp
+@@ -8,10 +8,6 @@
+ #include "WTLWireless.hpp"
+ 
+ namespace {
+-// mt7925/regs.h
+-constexpr uint32_t MT_HIF_REMAP_L1        = 0x155024;
+-constexpr uint32_t MT_HIF_REMAP_L1_MASK   = 0xffff0000; // GENMASK(31, 16)
+-constexpr uint32_t MT_HIF_REMAP_BASE_L1   = 0x130000;
+ constexpr uint32_t MT_HIF_REMAP_L2        = 0x0120;
+ constexpr uint32_t MT_HIF_REMAP_BASE_L2   = 0x18500000; // CONFIG_MT76_DEV is not a Kconfig symbol
+ } // namespace
+@@ -33,30 +29,34 @@ uint32_t WTLWireless::rawRmw(uint32_t off, uint32_t mask, uint32_t val) {
+ }
+ 
+ void WTLWireless::remapRestore() {
+-    if (backupL1) { rawWrite(MT_HIF_REMAP_L1, backupL1); backupL1 = 0; }
++    if (!chip) return;
++    if (backupL1) { rawWrite(chip->remapL1, backupL1); backupL1 = 0; }
+     if (backupL2) { rawWrite(MT_HIF_REMAP_L2, backupL2); backupL2 = 0; }
+ }
+ 
+ uint32_t WTLWireless::mapL1(uint32_t addr) {
++    if (!chip) return addr;
+     uint32_t offset = addr & 0xffff;
+-    uint32_t base = addr >> 16;
+-    backupL1 = rawRead(MT_HIF_REMAP_L1);
+-    rawRmw(MT_HIF_REMAP_L1, MT_HIF_REMAP_L1_MASK, base << 16);
+-    rawRead(MT_HIF_REMAP_L1); // read to push the write
+-    return MT_HIF_REMAP_BASE_L1 + offset;
++    uint32_t base = (addr >> 16) & 0xffff;
++    backupL1 = rawRead(chip->remapL1);
++    rawRmw(chip->remapL1, chip->remapL1Mask, (base << chip->remapL1Shift) & chip->remapL1Mask);
++    rawRead(chip->remapL1); // read to push the write
++    return chip->remapBaseL1 + offset;
+ }
+ 
+ uint32_t WTLWireless::mapL2(uint32_t addr) {
+-    uint32_t base = MT_HIF_REMAP_BASE_L2 >> 16;
+-    backupL2 = rawRead(MT_HIF_REMAP_L1);
+-    rawRmw(MT_HIF_REMAP_L1, MT_HIF_REMAP_L1_MASK, base << 16);
++    if (!chip) return addr;
++    uint32_t base = (MT_HIF_REMAP_BASE_L2 >> 16) & 0xffff;
++    backupL2 = rawRead(chip->remapL1);
++    rawRmw(chip->remapL1, chip->remapL1Mask, (base << chip->remapL1Shift) & chip->remapL1Mask);
+     rawWrite(MT_HIF_REMAP_L2, addr);
+-    rawRead(MT_HIF_REMAP_L1); // read to push the write
+-    return MT_HIF_REMAP_BASE_L1;
++    rawRead(chip->remapL1); // read to push the write
++    return chip->remapBaseL1;
+ }
+ 
+ uint32_t WTLWireless::regAddr(uint32_t addr) {
+-    if (addr < 0x200000)
++    uint32_t directWin = chip ? chip->directWindow : 0x100000;
++    if (addr < directWin)
+         return addr;
+ 
+     remapRestore();
+diff --git a/src/core/MtkScan.cpp b/src/core/MtkScan.cpp
+index 775bee2..fad366c 100644
+--- a/src/core/MtkScan.cpp
++++ b/src/core/MtkScan.cpp
+@@ -23,11 +23,53 @@ constexpr uint8_t UNI_DEV_INFO_UPDATE = 0x01, UNI_BSS_INFO_UPDATE = 0x02, UNI_CH
+                   UNI_SET_DOMAIN_INFO = 0x15, UNI_SCAN_REQ = 0x16, UNI_SET_DBDC_PARMS = 0x28, UNI_EFUSE_CTRL = 0x2d;
+ constexpr uint8_t MCU_CMD_ACK = 1u << 0, MCU_CMD_UNI = 1u << 1, MCU_CMD_SET = 1u << 2;
+ constexpr uint8_t EVENT_SCAN_DONE = 0x0e;      // MCU_UNI_EVENT_SCAN_DONE
+-constexpr uint32_t MDP_DCR0 = 0x820cc800, MDP_DCR1 = 0x820cc804;
++constexpr uint8_t EVENT_CONNAC2_SCAN_DONE = 0x0d; // MCU_EVENT_SCAN_DONE (connac2)
++constexpr uint8_t MCU_CE_CMD_START_HW_SCAN = 0x03, MCU_CE_CMD_SET_CHAN_DOMAIN = 0x0f;
++
++struct MtkConnac2ScanSsid {
++    uint32_t ssid_len;
++    uint8_t ssid[32];
++} __attribute__((packed));
++
++struct MtkConnac2ScanChannel {
++    uint8_t band;
++    uint8_t channel_num;
++} __attribute__((packed));
++
++struct MtkConnac2ScanReq {
++    uint8_t seq_num;
++    uint8_t bss_idx;
++    uint8_t scan_type;        // 0: passive, 1: active
++    uint8_t ssid_type;        // BIT(0) wildcard SSID
++    uint8_t ssids_num;
++    uint8_t probe_req_num;    // 2
++    uint8_t scan_func;        // BIT(5) SCAN_FUNC_SPLIT_SCAN
++    uint8_t version;          // 1
++    MtkConnac2ScanSsid ssids[4];
++    uint16_t probe_delay_time;
++    uint16_t channel_dwell_time;
++    uint16_t timeout_value;
++    uint8_t channel_type;     // 4: specified channels
++    uint8_t channels_num;     // valid when channel_type is 4
++    MtkConnac2ScanChannel channels[32];
++    uint16_t ies_len;
++    uint8_t ies[600];
++    uint8_t ext_channels_num;
++    uint8_t ext_ssids_num;
++    uint16_t channel_min_dwell_time;
++    MtkConnac2ScanChannel ext_channels[32];
++    MtkConnac2ScanSsid ext_ssids[6];
++    uint8_t bssid[6];
++    uint8_t random_mac[6];
++    uint8_t pad[63];
++    uint8_t ssid_type_ext;
++} __attribute__((packed));
++static_assert(sizeof(MtkConnac2ScanReq) == 1186, "MtkConnac2ScanReq must be 1186 bytes");
++inline uint32_t mdpDcr0(const MtkChip *c) { return ((c && c->id == 0x7902) ? 0x820cd000 : 0x820cc800) + 0x000; }
++inline uint32_t mdpDcr1(const MtkChip *c) { return ((c && c->id == 0x7902) ? 0x820cd000 : 0x820cc800) + 0x004; }
+ constexpr uint8_t UNI_BAND_CONFIG = 0x08;
+ // mt792x_regs.h, per band
+ inline uint32_t tmacCtcr0(int b) { return (b ? 0x820f4000 : 0x820e4000) + 0x0f4; }
+-inline uint32_t rmacBase(int b) { return b ? 0x820f5000 : 0x820e5000; }
+ inline uint32_t mibScr1(int b) { return (b ? 0x820fd000 : 0x820ed000) + 0x004; }
+ inline uint32_t dmaDcr0(int b) { return b ? 0x820f7000 : 0x820e7000; }
+ inline uint32_t wtbloffRscr(int b) { return (b ? 0x820f9000 : 0x820e9000) + 0x008; }
+@@ -72,7 +114,7 @@ inline RxKind rxKind(const uint8_t *p, uint32_t len) {
+ inline bool isBeaconAt(const uint8_t *p, uint32_t len, uint32_t o) {
+     if (o + 38 > len) return false;
+     uint8_t fc = p[o];
+-    if ((fc != 0x80 && fc != 0x50) || p[o + 1] != 0) return false;
++    if ((fc != 0x80 && fc != 0x50) || (p[o + 1] & 0x03) != 0) return false;
+     if (memcmp(p + o + 10, p + o + 16, 6) != 0 || (p[o + 10] & 1)) return false;
+     if (fc == 0x80 && (p[o + 4] & p[o + 5] & p[o + 6] & p[o + 7] & p[o + 8] & p[o + 9]) != 0xff) return false;
+     return true;
+@@ -94,20 +136,59 @@ int WTLWireless::uniCmd(uint8_t cid, const void *payload, uint32_t plen, bool qu
+     uint8_t seq = nextSeq();
+     uint32_t total = MCU_UNI_TXD_LEN + plen;
+     put32(msg + 0, (total & 0xffff) | (2u << 23) | (0x20u << 25));   // TX_BYTES, PKT_FMT CMD, Q_IDX MCU_PORT_RX_Q0
+-    put32(msg + 4, 1u << 14);                                         // HDR_FORMAT CMD
++    put32(msg + 4, chip ? chip->txdHdrFormat : (1u << 14));           // HDR_FORMAT CMD
+     put16(msg + 32, (uint16_t)(total - 32));                          // uni_txd->len
+     put16(msg + 34, cid);                                             // uni_txd->cid
+     msg[37] = 0xa0;                                                   // MCU_PKT_ID
+     msg[39] = seq;
+     uint8_t opt = query ? (MCU_CMD_ACK | MCU_CMD_UNI) : (MCU_CMD_ACK | MCU_CMD_UNI | MCU_CMD_SET);
+-    if (cid == UNI_CHIP_CONFIG) opt &= ~MCU_CMD_ACK;                  // HIF_CTRL / CHIP_CONFIG
++    if (cid == UNI_CHIP_CONFIG && !(chip && chip->id == 0x7902)) opt &= ~MCU_CMD_ACK; // HIF_CTRL / CHIP_CONFIG
+     msg[42] = 0;                                                      // s2d_index H2N
+     msg[43] = opt;
+     memcpy(msg + MCU_UNI_TXD_LEN, payload, plen);
+     int sent = txSend(txMcu, msg, total);
+     bzero(msg + MCU_UNI_TXD_LEN, plen);                               // key material does not stay in the static buffer
+-    if (sent < 0) { uniCmdFails++; return -11; }
++    if (sent < 0) {
++        uniCmdFails++;
++        if (sent == -2 && ++uniCmdTimeouts >= UNICMD_DEAD_AFTER && !fwDead) fwDead = true;
++        return -11;
++    }
+ 
++    static uint8_t evTmp[128];
++    uint32_t tmpLen = 0;
++    uint8_t *dstEv = (ev && evMax) ? ev : evTmp;
++    uint32_t dstMax = (ev && evMax) ? evMax : (uint32_t)sizeof(evTmp);
++    uint32_t *dstLen = (ev && evMax) ? evLen : &tmpLen;
++    int wrc = waitMcuResp(seq, dstEv, dstMax, dstLen);
++    if (wrc == 0) {
++        uint32_t tlvOff = (chip && chip->id == 0x7902) ? 36 : 44;
++        uint8_t eidOff = chip ? (chip->mcuRxdSeq - 1) : 36;
++        // these commands answer {cid, pad[3], status} (mt7925_mcu_parse_response); 0xc0000001 is "no such link"
++        if ((cid == 0x01 || cid == 0x02 || cid == 0x03 || cid == 0x05 || cid == 0x06) &&
++            *dstLen >= tlvOff + 8 && dstEv[eidOff] == 0x01) {
++            if (dstEv[tlvOff] != (uint8_t)cid) uniCmdStatusOdd++;
++            else {
++                uint32_t st = le32(dstEv + tlvOff + 4);
++                uniCmdStatusSeen++;
++                if (st) {
++                    uniCmdErrCid = cid;
++                    uniCmdErrStatus = st;
++                    uniCmdRefusedCid = cid;
++                    uniCmdRefusedStatus = st;
++                    char errBuf[48];
++                    snprintf(errBuf, sizeof(errBuf), "cid 0x%02x st 0x%08x", cid, st);
++                    setProperty("MtkUniLastErr", errBuf);
++                    if (uniCmdRefused++ < 8) IOLog("WTLWireless: command 0x%02x (seq %u) refused, firmware status 0x%x\n", cid, seq, st);
++                }
++            }
++        }
++    }
++    return wrc;
++}
++
++int WTLWireless::waitMcuResp(uint8_t seq, uint8_t *ev, uint32_t evMax, uint32_t *evLen) {
++    uint8_t seqOff = chip ? chip->mcuRxdSeq : 37;
++    uint32_t minHdr = (chip && chip->id == 0x7902) ? 36 : 44;
+     for (int t = 0; t < 3000; t++) {
+         pollRx();
+         uint32_t len = 0;
+@@ -115,25 +196,12 @@ int WTLWireless::uniCmd(uint8_t cid, const void *payload, uint32_t plen, bool qu
+         if (!p) { IOSleep(1); continue; }
+         if (rxKind(p, len) != RX_EVENT) { dispatchRx(p, len); rxRelease(rxMcu); continue; }
+         noteEvent(p, len);
+-        bool match = len >= 44 && p[37] == seq;
++        bool match = len >= minHdr && p[seqOff] == seq;
+         if (match && ev && evMax) {
+             uint32_t c = len < evMax ? len : evMax;
+             memcpy(ev, p, c);
+             if (evLen) *evLen = c;
+         }
+-        // these commands answer {cid, pad[3], status} (mt7925_mcu_parse_response); 0xc0000001 is "no such link"
+-        if (match && (cid == 0x01 || cid == 0x02 || cid == 0x03 || cid == 0x05 || cid == 0x06) && len >= 52) {
+-            uint32_t st = le32(p + 48);
+-            if (p[44] != cid) uniCmdStatusOdd++;
+-            else {
+-                uniCmdStatusSeen++;
+-                if (st) {
+-                    uniCmdRefusedCid = cid;
+-                    uniCmdRefusedStatus = st;
+-                    if (uniCmdRefused++ < 8) IOLog("WTLWireless: command 0x%02x (seq %u) refused, firmware status 0x%x\n", cid, seq, st);
+-                }
+-            }
+-        }
+         rxRelease(rxMcu);
+         if (match) { uniCmdTimeouts = 0; return 0; }
+         rxUnmatched++;
+@@ -146,18 +214,55 @@ int WTLWireless::uniCmd(uint8_t cid, const void *payload, uint32_t plen, bool qu
+     return -12;
+ }
+ 
++// Connac2 MCU CE / EXT command (struct mt76_connac2_mcu_txd, 64 bytes + payload)
++int WTLWireless::ceCmd(uint8_t cid, uint8_t extCid, const void *payload, uint32_t plen, bool query,
++                       bool wait, uint8_t *ev, uint32_t evMax, uint32_t *evLen) {
++    static uint8_t msg[64 + 1600];
++    if (plen > sizeof(msg) - 64) { uniCmdFails++; return -10; }
++    if (inDispatch) { uniCmdInDispatch++; return -13; }
++    if (fwDead) { uniCmdFails++; return -14; }
++    bzero(msg, 64);
++    uint32_t total = 64 + plen;
++    uint8_t seq = nextSeq();
++    uint32_t txd1 = (chip && chip->txdHdrFormat) ? chip->txdHdrFormat : ((1u << 31) | (1u << 16));
++    put32(msg + 0, (total & 0xffff) | (2u << 23) | (0x20u << 25)); // TX_BYTES | PKT_FMT_CMD | MCU_PORT_RX_Q0
++    put32(msg + 4, txd1);
++    put16(msg + 32, (uint16_t)(total - 32));                          // len
++    put16(msg + 34, 0x8000);                                          // pq_id: MCU_PQ_ID(MCU, RX_Q0)
++    msg[36] = cid;
++    msg[37] = 0xa0;                                                   // MCU_PKT_ID
++    msg[38] = query ? 0 : 1;                                          // MCU_Q_QUERY / MCU_Q_SET
++    msg[39] = seq;
++    msg[41] = extCid;
++    msg[42] = 0;                                                      // s2d_index: MCU_S2D_H2N
++    msg[43] = extCid ? 1 : 0;                                         // ext_cid_ack
++    if (payload && plen) memcpy(msg + 64, payload, plen);
++    int sent = txSend(txMcu, msg, total);
++    bzero(msg + 64, plen);
++    if (sent < 0) {
++        uniCmdFails++;
++        if (sent == -2 && ++uniCmdTimeouts >= UNICMD_DEAD_AFTER && !fwDead) fwDead = true;
++        return -11;
++    }
++    if (!wait) { uniCmdTimeouts = 0; return 0; }
++    return waitMcuResp(seq, ev, evMax, evLen);
++}
++
+ // Count an MCU event by id and keep hex of the first few (diagnostics)
+ void WTLWireless::noteEvent(const uint8_t *p, uint32_t len) {
+     rxEvents++;
+-    if (len < 44) { evShort++; return; }
+-    evCount[p[36]]++;
+-    if (p[36] == EVENT_SCAN_DONE) scanDone = true;
+-    if (p[36] == 0x27 && len >= 55) {         // MCU_UNI_EVENT_ROC grant: TLV at 48 {tag, len, bss_idx, tokenid, status}
+-        rocTok = p[53];
+-        rocStatus = p[54];
++    uint32_t minHdr = (chip && chip->id == 0x7902) ? 36 : 44;
++    if (len < minHdr) { evShort++; return; }
++    uint8_t eidOff = chip ? (chip->mcuRxdSeq - 1) : 36;
++    uint8_t eid = p[eidOff];
++    evCount[eid]++;
++    if (eid == EVENT_SCAN_DONE || eid == EVENT_CONNAC2_SCAN_DONE || eid == 0x23) scanDone = true;
++    if (eid == 0x27 && len >= (minHdr + 11)) { // MCU_UNI_EVENT_ROC grant
++        rocTok = p[minHdr + 9];
++        rocStatus = p[minHdr + 10];
+         rocGrant = true;
+     }
+-    if (evDumps < 4 && p[36] != 0x01) {       // 0x01 = command results, already counted
++    if (evDumps < 4 && eid != 0x01) {          // 0x01 = command results, already counted
+         char key[24], hex[3 * 64 + 1];
+         uint32_t n = len < 64 ? len : 64, k = 0;
+         for (uint32_t i = 0; i < n; i++) k += snprintf(hex + k, sizeof(hex) - k, "%02x", p[i]);
+@@ -166,6 +271,17 @@ void WTLWireless::noteEvent(const uint8_t *p, uint32_t len) {
+     }
+ }
+ 
++void WTLWireless::rxFilterPromisc() {
++    wr(rmacBase(0), (1u << 1) | (1u << 3));
++    wr(rmacBase(1), (1u << 1) | (1u << 3));
++    wr(rmacBase(0) + 4, 0);
++    wr(rmacBase(1) + 4, 0);
++    rmw(mdpBnrcfr0(chip, 0), 0x3f0, 0);
++    rmw(mdpBnrcfr0(chip, 1), 0x3f0, 0);
++    rmw(mdpBnrcfr1(chip, 0), (3u << 27) | (3u << 29), 0);
++    rmw(mdpBnrcfr1(chip, 1), (3u << 27) | (3u << 29), 0);
++}
++
+ // mt792x_mac_init_band (mt792x_mac.c), called for band 0 and 1
+ void WTLWireless::macInitBand(int b) {
+     rmw(tmacCtcr0(b), 0x3f, 0x3f);                                 // INS_DDLMT_REFTIME
+@@ -176,6 +292,11 @@ void WTLWireless::macInitBand(int b) {
+     rmw(dmaDcr0(b), 0xfff8, 1536u << 3);                           // MAX_RX_LEN
+     rmw(dmaDcr0(b), 1u << 23, 0);                                  // RXD_G5 off
+     rmw(wtbloffRscr(b), (3u << 30) | (3u << 24), 3u << 24);        // RCPI mode 0, param 3
++    if (chip && chip->id == 0x7902) {
++        wr(rmacBase(b), (1u << 1) | (1u << 3));                    // RFCR: accept beacons, probe responses, other BSS
++        wr(rmacBase(b) + 4, 0);                                    // RFCR1: clear drops
++        rmw(mdpBnrcfr0(chip, b), 0x3f0, 0);                        // route MCU_RX_MGMT, MCU_RX_CTL to HIF
++    }
+ }
+ 
+ // One RX packet from either ring (mt7925_queue_rx_skb classification). Frames go to the data path from the
+@@ -211,6 +332,14 @@ void WTLWireless::dispatchRx(const uint8_t *p, uint32_t len) {
+ // Drain the band0 data ring (scan results arrive there as beacons / probe responses)
+ void WTLWireless::pollRx() {
+     if (stallFreezeRx) return;                  // supervisor test: the data ring goes unread until the reload
++    if (chip && chip->id == 0x7902 && (scanRunning || joinState >= 1)) {
++        if (rr(rmacBase(0)) != ((1u << 1) | (1u << 3))) {
++            wr(rmacBase(0), (1u << 1) | (1u << 3));
++            wr(rmacBase(1), (1u << 1) | (1u << 3));
++            wr(rmacBase(0) + 4, 0);
++            wr(rmacBase(1) + 4, 0);
++        }
++    }
+     for (int guard = 0; guard < 256; guard++) {
+         uint32_t len = 0;
+         const uint8_t *p = rxPoll(rxData, &len);
+@@ -231,9 +360,22 @@ void WTLWireless::pollRx() {
+     }
+ }
+ 
+-// Where the 802.11 frame starts in an RX buffer (mt7925_mac_fill_rx): RXD 32 bytes, then groups 4, 1, 2, 3
+-// (16 bytes each), group 5 (96 bytes, only with group 3), then the 2-byte header pad units of RXD2 HDR_OFFSET
++// Where the 802.11 frame starts in an RX buffer (mt7925_mac_fill_rx / mt7921_mac_fill_rx):
++// Connac2 (MT7902 / MT7921): base RXD 24 bytes (6 DWs), group 4 (16B), group 1 (16B), group 2 (8B), group 3 (8B), group 5 (72B),
++// then HDR_OFFSET units of 2 bytes in rxd2 bits 15:14.
++// Connac3 (MT7925 / MT7927): base RXD 32 bytes (8 DWs), groups 4, 1, 2, 3 (16B each), group 5 (96B), HDR_OFFSET in rxd2 bits 15:13.
+ uint32_t WTLWireless::rxFrameOffset(uint32_t rxd1, uint32_t rxd2) {
++    if (chip && chip->id == 0x7902) {
++        uint32_t off = 24;
++        if (rxd1 & (1u << 14)) off += 16;                                 // group 4
++        if (rxd1 & (1u << 11)) off += 16;                                 // group 1
++        if (rxd1 & (1u << 12)) off += 8;                                  // group 2
++        if (rxd1 & (1u << 13)) {                                          // group 3 (P-RXV), group 5 (C-RXV)
++            off += 8;
++            if (rxd1 & (1u << 15)) off += 72;
++        }
++        return off + 2 * ((rxd2 >> 14) & 3);
++    }
+     uint32_t off = 32;
+     if (rxd1 & (1u << 19)) off += 16;                                 // group 4
+     if (rxd1 & (1u << 16)) off += 16;                                 // group 1
+@@ -245,8 +387,22 @@ uint32_t WTLWireless::rxFrameOffset(uint32_t rxd1, uint32_t rxd2) {
+     return off + 2 * ((rxd2 >> 13) & 7);
+ }
+ 
+-// RSSI in dBm from the P-RXV group (word 3 bits 7:0 = RCPI of chain 0, to_rssi: (rcpi - 220) / 2), or -127
++// RSSI in dBm from the P-RXV group, or -127
+ int8_t WTLWireless::rxRssi(const uint8_t *p, uint32_t len, uint32_t rxd1) {
++    if (chip && chip->id == 0x7902) {
++        if (!(rxd1 & (1u << 13))) return -127;
++        uint32_t off = 24;
++        if (rxd1 & (1u << 14)) off += 16;
++        if (rxd1 & (1u << 11)) off += 16;
++        if (rxd1 & (1u << 12)) off += 8;
++        if (off + 8 > len) return -127;
++        uint32_t rcpi = le32(p + off + 4) & 0xff;                         // DW1 bits 7:0 = RCPI0
++        if (rcpi == 0 || rcpi == 0xff) return -127;
++        int v = ((int)rcpi - 220) / 2;
++        if (v < -127) v = -127;
++        if (v > 0) v = 0;
++        return (int8_t)v;
++    }
+     if (!(rxd1 & (1u << 18))) return -127;
+     uint32_t off = 32;
+     if (rxd1 & (1u << 19)) off += 16;
+@@ -264,12 +420,13 @@ int8_t WTLWireless::rxRssi(const uint8_t *p, uint32_t len, uint32_t rxd1) {
+ // Find the beacon / probe response in an RX buffer: at the offset the RXD groups give, else (the itlmt7925
+ // rxParseFrame approach, kept as a fallback) by scanning for FC 0x80/0x50 with TA == BSSID
+ void WTLWireless::mtkParseFrame(const uint8_t *p, uint32_t len) {
+-    if (len < 32 + 36 + 2) return;
++    if (len < 24 + 36) return;
+     uint32_t rxd1 = le32(p + 4), rxd2 = le32(p + 8);
+     uint32_t off = rxFrameOffset(rxd1, rxd2);
+     if (!isBeaconAt(p, len, off)) {
+         bool found = false;
+-        for (off = 32; off + 38 <= len && off < 224; off++)
++        uint32_t startOff = (chip && chip->id == 0x7902) ? 24 : 32;
++        for (off = startOff; off + 38 <= len && off < 224; off++)
+             if (isBeaconAt(p, len, off)) { found = true; break; }
+         if (!found) { rxOther++; return; }
+     }
+@@ -363,8 +520,10 @@ void WTLWireless::bssNote(const uint8_t *frame, uint32_t len, const char *ssid,
+         bss[idx].rssi = -127;
+     }
+     MtkBss &b = bss[idx];
+-    memcpy(b.ssid, ssid, 33);
+-    b.ssidLen = ssidLen;
++    if (ssidLen > 0 || b.ssidLen == 0) {
++        memcpy(b.ssid, ssid, 33);
++        b.ssidLen = ssidLen;
++    }
+     if (ch) b.ch = ch;
+     if (rssi != -127) b.rssi = rssi;
+     b.bcnInt = le16(frame + 32);
+@@ -442,7 +601,8 @@ int WTLWireless::bssScore(const MtkBss &b) const {
+ // Forget networks not seen for a minute (never the one being joined)
+ void WTLWireless::bssAge() {
+     for (int i = 0; i < nBss;) {
+-        if (ticks - bss[i].lastSeen > BSS_AGE_TICKS && !(joinState && !memcmp(bss[i].bssid, tgtBssid, 6))) {
++        if (ticks - bss[i].lastSeen > BSS_AGE_TICKS && !(joinState && !memcmp(bss[i].bssid, tgtBssid, 6)) &&
++            !(wantActive && bss[i].ssidLen == wantSsidLen && !memcmp(bss[i].ssid, wantSsid, wantSsidLen))) {
+             if (i != nBss - 1) bss[i] = bss[nBss - 1];
+             nBss--;
+             continue;
+@@ -513,23 +673,99 @@ int WTLWireless::hwInit(bool keepMac) {
+         IOSleep(1);
+     }
+ 
+-    // 1. NIC capability -> MAC address (mt7925_mcu_get_nic_capability)
+-    uint8_t cap[8] = {0, 0, 0, 0, 3, 0, 4, 0};   // rsv[4], tag UNI_CHIP_CONFIG_NIC_CAPA, len sizeof - 4
+-    int rc = uniCmd(UNI_CHIP_CONFIG, cap, sizeof(cap), false, ev, sizeof(ev), &evl);
+-    setNum("MtkW4NicCap", (uint32_t)rc);
++    // 1. NIC capability -> MAC address (mt7921_mcu_get_nic_capability 0x8a / mt7925_mcu_get_nic_capability)
++    nicNss = (chip && chip->nss) ? chip->nss : 1;
++    nicChipCap = 0;
+     bool gotMac = false;
+-    if (!rc && evl > 48) {
+-        const uint8_t *q = ev + 44, *end = ev + evl;
+-        uint16_t n = le16(q);
+-        q += 4;
+-        for (uint16_t i = 0; i < n && q + 4 <= end; i++) {
+-            uint16_t tag = le16(q), tl = le16(q + 2);
+-            if (tl < 4 || q + tl > end) break;
+-            if (tag == 7 && tl >= 10 && !keepMac) { memcpy(mac, q + 4, 6); gotMac = true; }   // MT_NIC_CAP_MAC_ADDR
+-            q += tl;
++    bool is7902 = (chip && chip->id == 0x7902);
++    if (is7902) {
++        uint8_t noPay[1] = {};
++        static uint8_t ncEv[1024];
++        uint32_t ncEvl = 0;
++        int ncRc = ceCmd(0x8a /* MCU_CE_CMD_GET_NIC_CAPAB */, 0, noPay, 0, false, true, ncEv, sizeof(ncEv), &ncEvl);
++        setNum("MtkW4NicCap", (uint32_t)ncRc);
++        setNum("MtkW4NicCap8a", (uint32_t)ncRc);
++        if (ncRc == 0 && ncEvl >= 40) {
++            uint16_t nElem = (uint16_t)(ncEv[36] | ((uint16_t)ncEv[37] << 8));
++            setNum("MtkW4NicCapElements", nElem);
++            uint32_t pos = 40;
++            for (uint16_t ei = 0; ei < nElem && pos + 8 <= ncEvl; ei++) {
++                uint32_t tType = le32(ncEv + pos);
++                uint32_t tLen = le32(ncEv + pos + 4);
++                pos += 8;
++                if (tLen > ncEvl - pos) break;
++                const uint8_t *td = ncEv + pos;
++                if (tType == 7 /* MT_NIC_CAP_MAC_ADDR */ && tLen >= 6) {
++                    if (!keepMac && (td[0] & 1) == 0 && (td[0] | td[1] | td[2] | td[3] | td[4] | td[5]) != 0) {
++                        memcpy(mac, td, 6);
++                        gotMac = true;
++                    }
++                    char macStr[24] = {};
++                    snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
++                             td[0], td[1], td[2], td[3], td[4], td[5]);
++                    setProperty("MtkW4NicCapMac", macStr);
++                } else if (tType == 8 /* MT_NIC_CAP_PHY */ && tLen >= 12) {
++                    if (td[4] >= 1 && td[4] <= 4) nicNss = td[4];
++                    setNum("MtkChipNss", nicNss);
++                    char phyStr[64] = {};
++                    snprintf(phyStr, sizeof(phyStr), "nss %u bw %u path 0x%02x 5g %u he %u vht %u",
++                             td[4], td[3], td[10], td[2], td[11], td[1]);
++                    setProperty("MtkW4NicCapPhy", phyStr);
++                } else if (tType == 24 /* MT_NIC_CAP_6G */ && tLen >= 1) {
++                    setNum("MtkW4NicCap6g", td[0]);
++                } else if (tType == 32 /* MT_NIC_CAP_CHIP_CAP */ && tLen >= 8) {
++                    nicChipCap = (uint64_t)le32(td) | ((uint64_t)le32(td + 4) << 32);
++                    char ccStr[24] = {};
++                    snprintf(ccStr, sizeof(ccStr), "0x%016llx", (unsigned long long)nicChipCap);
++                    setProperty("MtkChipCap", ccStr);
++                }
++                pos += tLen;
++            }
++        }
++    } else {
++        uint8_t cap[8] = {0, 0, 0, 0, 3, 0, 4, 0};   // rsv[4], tag UNI_CHIP_CONFIG_NIC_CAPA, len sizeof - 4
++        int rc = uniCmd(UNI_CHIP_CONFIG, cap, sizeof(cap), false, ev, sizeof(ev), &evl);
++        setNum("MtkW4NicCap", (uint32_t)rc);
++        if (!rc && evl > 48) {
++            const uint8_t *q = ev + 44, *end = ev + evl;
++            uint16_t n = le16(q);
++            q += 4;
++            for (uint16_t i = 0; i < n && q + 4 <= end; i++) {
++                uint16_t tag = le16(q), tl = le16(q + 2);
++                if (tl < 4 || q + tl > end) break;
++                if (tag == 7 && tl >= 10 && !keepMac) { memcpy(mac, q + 4, 6); gotMac = true; }   // MT_NIC_CAP_MAC_ADDR
++                q += tl;
++            }
++            setNum("MtkW4NicCapElements", n);
++        }
++    }
++    if (!keepMac && !gotMac && is7902) {
++        // Also prepare EFUSE MAC fallback cleanly after EEPROM init below; initialize LAA meanwhile
++    }
++
++    // 2. EFUSE buffer mode = efuse, whole (mt7921_mcu_set_eeprom / mt7925_mcu_set_eeprom)
++    if (is7902) {
++        uint8_t eeBuf[4] = {0, 1, 0, 0}; // EE_MODE_EFUSE, EE_FORMAT_WHOLE
++        setNum("MtkW4Eeprom", (uint32_t)ceCmd(0xed, 0x21 /* EFUSE_BUFFER_MODE */, eeBuf, sizeof(eeBuf), false, true));
++        bool eeMacOk = true;
++        for (int i = 0; i < 6; i++)
++            if (readEeprom(0x004u + (uint32_t)i, &eepromMac[i])) { eeMacOk = false; break; }
++        if (eeMacOk && (eepromMac[0] & 1) == 0 &&
++            (eepromMac[0] | eepromMac[1] | eepromMac[2] | eepromMac[3] | eepromMac[4] | eepromMac[5]) != 0) {
++            char ms[24];
++            snprintf(ms, sizeof(ms), "%02x:%02x:%02x:%02x:%02x:%02x",
++                     eepromMac[0], eepromMac[1], eepromMac[2], eepromMac[3], eepromMac[4], eepromMac[5]);
++            setProperty("MtkW9EepromMac", ms);
++            if (!keepMac && !gotMac) {
++                memcpy(mac, eepromMac, 6);
++                gotMac = true;
++            }
+         }
+-        setNum("MtkW4NicCapElements", n);
++    } else {
++        uint8_t ee[12] = {0, 0, 0, 0, 2, 0, 8, 0, 0, 1, 0, 0};
++        setNum("MtkW4Eeprom", (uint32_t)uniCmd(UNI_EFUSE_CTRL, ee, sizeof(ee), false, nullptr, 0, nullptr));
+     }
++
+     if (keepMac) {
+         // a reload keeps the address macOS may have set (I-058): the firmware gets it again in DEV_INFO below
+     } else if (gotMac) {
+@@ -537,19 +773,25 @@ int WTLWireless::hwInit(bool keepMac) {
+         snprintf(s, sizeof(s), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+         setProperty("MtkMacAddr", s);
+     } else {
+-        static const uint8_t fallback[6] = {0x02, 0x00, 0x79, 0x25, 0x00, 0x01};   // locally administered
+-        memcpy(mac, fallback, 6);
+-        setProperty("MtkMacAddr", "none (using 02:00:79:25:00:01)");
++        static const uint8_t fallback7902[6] = {0x02, 0x00, 0x79, 0x02, 0x00, 0x01};
++        static const uint8_t fallback7925[6] = {0x02, 0x00, 0x79, 0x25, 0x00, 0x01};
++        memcpy(mac, is7902 ? fallback7902 : fallback7925, 6);
++        setProperty("MtkMacAddr", is7902 ? "none (using 02:00:79:02:00:01)" : "none (using 02:00:79:25:00:01)");
+     }
++    uniCmdTimeouts = 0;
+ 
+-    // 2. EFUSE buffer mode = efuse, whole (mt7925_mcu_set_eeprom)
+-    uint8_t ee[12] = {0, 0, 0, 0, 2, 0, 8, 0, 0, 1, 0, 0};
+-    setNum("MtkW4Eeprom", (uint32_t)uniCmd(UNI_EFUSE_CTRL, ee, sizeof(ee), false, nullptr, 0, nullptr));
+-
+-    // 3. MDP: max RX length 1536 (bits 15:3), hardware de-AMSDU (mt7925_mac_init)
+-    rmw(MDP_DCR1, 0xfff8, 1536u << 3);
+-    rmw(MDP_DCR0, 1u << 15, 1u << 15);
++    // 3. MDP: max RX length 1536 (bits 15:3), hardware de-AMSDU (+ RX header trans on Connac2)
++    rmw(mdpDcr1(chip), 0xfff8, 1536u << 3);
++    if (is7902) rmw(mdpDcr0(chip), (1u << 15) | (1u << 19), (1u << 15) | (1u << 19));
++    else rmw(mdpDcr0(chip), 1u << 15, 1u << 15);
+     setNum("MtkW4DmaDcr0Before", rr(dmaDcr0(0)));
++    if (is7902) {
++        // mt7921_mac_init: clear ADM counters across all 20 WTBL entries
++        for (uint32_t i = 0; i < 20; i++) {
++            rmw(0x820d4230, 0x3ffu | (1u << 12), i | (1u << 12));
++            pollMsec(0x820d4230, 1u << 31, 0, 50, 1);
++        }
++    }
+     macInitBand(0);
+     macInitBand(1);
+     setNum("MtkW4DmaDcr0", rr(dmaDcr0(0)));
+@@ -562,28 +804,67 @@ int WTLWireless::hwInit(bool keepMac) {
+         setNum("MtkW4Dbdc", (uint32_t)uniCmd(UNI_SET_DBDC_PARMS, dbdc, sizeof(dbdc), false, nullptr, 0, nullptr));
+     }
+ 
+-    // 4. station interface (mt76_connac_mcu_uni_add_dev, NL80211_IFTYPE_STATION)
+-    setNum("MtkW4DevInfo", (uint32_t)devInfo(true));
++    // 4. Connac2: PROTECT_CTRL, MAC_INIT_CTRL, domain + CLC + TX power, SET_RX_PATH, add_dev
++    if (is7902) {
++        uint8_t rts7902[12] = {};
++        rts7902[0] = 1;              // prot_idx = 1
++        rts7902[1] = 0;              // band = 0
++        put32(rts7902 + 4, 0x92bu);  // len_thresh
++        put32(rts7902 + 8, 2u);      // pkt_thresh
++        setNum("MtkW4Rts", (uint32_t)ceCmd(0xed, 0x3e /* PROTECT_CTRL */, rts7902, sizeof(rts7902), false, true));
++        IOSleep(20);
++        setNum("MtkW4PostRtsAlive", (uint32_t)mcuRegRead(0x820c8000u));
++
++        uint8_t macEn[4] = {1, 0, 0, 0}; // enable = 1, band = 0
++        setNum("MtkW4MacEnable", (uint32_t)ceCmd(0xed, 0x46 /* MAC_INIT_CTRL */, macEn, sizeof(macEn), false, true));
++    } else {
++        // station interface (mt76_connac_mcu_uni_add_dev, NL80211_IFTYPE_STATION)
++        setNum("MtkW4DevInfo", (uint32_t)devInfo(true));
++    }
+ 
+     // 5. channel domain of the country (US until macOS sets one), DFS channels passive
+     domainStage();
+ 
+-    // __mt7925_start: RTS threshold 0x92b (mt7925_mcu_set_rts_thresh)
+-    uint8_t rts[16] = {0, 0, 0, 0, 0x08, 0, 12, 0, 0x2b, 0x09, 0, 0, 2, 0, 0, 0};
+-    setNum("MtkW4Rts", (uint32_t)uniCmd(UNI_BAND_CONFIG, rts, sizeof(rts), false, nullptr, 0, nullptr));
+-    // configure_filter: FILTER_ENABLE | FILTER_OTHER_BSS (mt7925_mcu_set_rxfilter, mode 0 = use fif)
+-    uint8_t flt[72] = {};
+-    put16(flt + 4, 0x0c);                       // UNI_BAND_CONFIG_SET_MAC80211_RX_FILTER
+-    put16(flt + 6, 68);
+-    put32(flt + 12, (1u << 31) | (1u << 6));    // fif
+-    setNum("MtkW4RxFilter", (uint32_t)uniCmd(UNI_BAND_CONFIG, flt, sizeof(flt), false, nullptr, 0, nullptr));
++    if (is7902) {
++        uint8_t rxp[76] = {};
++        rxp[0] = 1;                  // control_ch
++        rxp[1] = 1;                  // center_ch
++        rxp[2] = 0;                  // bw: 20 MHz
++        rxp[3] = nicNss;             // tx_streams_num
++        rxp[4] = (uint8_t)((1u << nicNss) - 1); // rx_streams: antenna_mask for SET_RX_PATH
++        rxp[5] = 0;                  // CH_SWITCH_NORMAL
++        rxp[6] = 0;                  // band_idx
++        rxp[10] = 0;                 // channel_band: 2.4 GHz
++        setNum("MtkW4RxPath", (uint32_t)ceCmd(0xed, 0x4e /* SET_RX_PATH */, rxp, sizeof(rxp), false, true));
++        setNum("MtkW4DevInfo", (uint32_t)devInfo(true));
++
++        uint8_t d1[68] = {};
++        d1[4] = 1;                   // mode = 1 (fif mode)
++        put32(d1 + 8, (1u << 31) | (1u << 6)); // MT7921_FILTER_ENABLE | MT7921_FILTER_OTHER_BSS
++        ceCmd(0x0a /* MCU_CE_CMD_SET_RX_FILTER */, 0, d1, sizeof(d1), false, false);
++        wr(rmacBase(0), (1u << 1) | (1u << 3));
++        wr(rmacBase(1), (1u << 1) | (1u << 3));
++        wr(rmacBase(0) + 4, 0);
++        wr(rmacBase(1) + 4, 0);
++        setNum("MtkW4RxFilter", 0);
++    } else {
++        // __mt7925_start: RTS threshold 0x92b (mt7925_mcu_set_rts_thresh)
++        uint8_t rts[16] = {0, 0, 0, 0, 0x08, 0, 12, 0, 0x2b, 0x09, 0, 0, 2, 0, 0, 0};
++        setNum("MtkW4Rts", (uint32_t)uniCmd(UNI_BAND_CONFIG, rts, sizeof(rts), false, nullptr, 0, nullptr));
++        // configure_filter: FILTER_ENABLE | FILTER_OTHER_BSS (mt7925_mcu_set_rxfilter, mode 0 = use fif)
++        uint8_t flt[72] = {};
++        put16(flt + 4, 0x0c);                       // UNI_BAND_CONFIG_SET_MAC80211_RX_FILTER
++        put16(flt + 6, 68);
++        put32(flt + 12, (1u << 31) | (1u << 6));    // fif
++        setNum("MtkW4RxFilter", (uint32_t)uniCmd(UNI_BAND_CONFIG, flt, sizeof(flt), false, nullptr, 0, nullptr));
++    }
+     setNum("MtkW4RfcrAfterFilter", rr(rmacBase(0)));
+     if (fwDead) { step("W4 fail: firmware stopped answering during hardware init"); return -1; }
+     step("W4 pass: station ready (MAC, domain, power), scanning from the tick");
+     return 0;
+ }
+ 
+-// mt7925_regd_update order: CLC country tables, the channel domain (mt7925_mcu_set_channel_domain), the per-rate limits
++// mt7925_regd_update order: CLC country tables, the channel domain, the per-rate limits
+ int WTLWireless::domainStage() {
+     static uint8_t dom[16 + 8 * 48];
+     bzero(dom, sizeof(dom));
+@@ -591,13 +872,22 @@ int WTLWireless::domainStage() {
+     uint32_t fl[48], n2, n = domainChannels(ch, fl, &n2);
+     dom[0] = (uint8_t)country[0]; dom[1] = (uint8_t)country[1];
+     dom[4] = 0; dom[5] = 3; dom[6] = 3;           // bw_2g 20/40, bw_5g/6g up to 160
+-    put16(dom + 8, 2);
+-    put16(dom + 10, (uint16_t)(8 + n * 8));
+-    dom[12] = (uint8_t)n2; dom[13] = (uint8_t)(n - n2); dom[14] = 0;
+-    uint8_t *w = dom + 16;
++    bool connac2 = (chip && chip->id == 0x7902);
++    uint8_t *w;
++    if (connac2) {
++        dom[8] = (uint8_t)n2; dom[9] = (uint8_t)(n - n2); dom[10] = 0; dom[11] = 0;
++        w = dom + 12;
++    } else {
++        put16(dom + 8, 2);
++        put16(dom + 10, (uint16_t)(8 + n * 8));
++        dom[12] = (uint8_t)n2; dom[13] = (uint8_t)(n - n2); dom[14] = 0;
++        w = dom + 16;
++    }
+     for (uint32_t i = 0; i < n; i++, w += 8) { put16(w, ch[i]); put32(w + 4, fl[i]); }
+     powerStage(false);
+-    int rc = uniCmd(UNI_SET_DOMAIN_INFO, dom, (uint32_t)(w - dom), false, nullptr, 0, nullptr);
++    int rc = connac2
++        ? ceCmd(MCU_CE_CMD_SET_CHAN_DOMAIN, 0, dom, (uint32_t)(w - dom), false, false)
++        : uniCmd(UNI_SET_DOMAIN_INFO, dom, (uint32_t)(w - dom), false, nullptr, 0, nullptr);
+     setNum("MtkW4Domain", (uint32_t)rc);
+     powerStage(true);
+     char t[48];
+@@ -606,16 +896,87 @@ int WTLWireless::domainStage() {
+     return rc;
+ }
+ 
+-// One firmware scan of every channel in the domain (mt7925_mcu_hw_scan): wildcard SSID, active where allowed.
++// One firmware scan of every channel in the domain: wildcard SSID, active where allowed.
+ // Results arrive as beacons / probe responses on the data ring (bssNote), the end as event SCAN_DONE.
+ int WTLWireless::scanStart() {
++    scanSeq = (uint8_t)((scanSeq % 0x7f) + 1);
++    bssGen++;
++    scanDone = false;
++    scanDoneAt = 0;
++    scanStartedAt = ticks;
++    cmLastScanAt = ticks;
++
++    if (chip && chip->id == 0x7902) {
++        static uint8_t msg[64 + sizeof(MtkConnac2ScanReq)];
++        bzero(msg, sizeof(msg));
++        uint32_t total = (uint32_t)sizeof(msg);
++        put32(msg + 0, (total & 0xffff) | (2u << 23) | (0x20u << 25)); // TX_BYTES, PKT_FMT CMD, Q_IDX MCU_PORT_RX_Q0
++        uint32_t txd1 = chip->txdHdrFormat ? chip->txdHdrFormat : ((1u << 31) | (1u << 16));
++        put32(msg + 4, txd1);
++        put16(msg + 32, (uint16_t)(total - 32));
++        put16(msg + 34, 0x8000); // pq_id: MCU_PQ_ID(MT_TX_PORT_IDX_MCU, RX_Q0)
++        msg[36] = MCU_CE_CMD_START_HW_SCAN;
++        msg[37] = 0xa0;          // MCU_PKT_ID
++        msg[38] = 1;             // MCU_Q_SET
++        msg[39] = scanSeq;
++        msg[42] = 0;             // MCU_S2D_H2N
++
++        MtkConnac2ScanReq *req = (MtkConnac2ScanReq *)(msg + 64);
++        req->seq_num = scanSeq;
++        req->bss_idx = 0;
++        req->scan_type = 1;
++        if (wantActive && wantSsidLen > 0 && wantSsidLen <= 32) {
++            req->ssids_num = 1;
++            req->ssid_type = (1u << 2) | (1u << 0);
++            req->ssids[0].ssid_len = wantSsidLen;
++            memcpy(req->ssids[0].ssid, wantSsid, wantSsidLen);
++        } else {
++            req->ssids_num = 0;
++            req->ssid_type = 1;
++        }
++        req->probe_req_num = 2;
++        req->scan_func = 1u << 5; // SCAN_FUNC_SPLIT_SCAN
++        req->version = 1;
++
++        uint8_t ch[48];
++        uint32_t n2, n = domainChannels(ch, nullptr, &n2);
++        req->channel_min_dwell_time = 60;
++        req->channel_dwell_time = 120;
++        req->timeout_value = (uint16_t)(n * 120);
++        req->channel_type = 4;
++        req->channels_num = (n > 32) ? 32 : (uint8_t)n;
++        req->ext_channels_num = (n > 32) ? (uint8_t)(n - 32) : 0;
++        for (uint32_t i = 0; i < n; i++) {
++            uint8_t band = (i < n2) ? 1 : 2;
++            if (i < 32) {
++                req->channels[i].band = band;
++                req->channels[i].channel_num = ch[i];
++            } else {
++                req->ext_channels[i - 32].band = band;
++                req->ext_channels[i - 32].channel_num = ch[i];
++            }
++        }
++        rxFilterPromisc();
++
++        int sent = txSend(txMcu, msg, total);
++        setNum("MtkW4ScanReq", (uint32_t)sent);
++        if (sent < 0) {
++            scanFails++;
++            if (sent == -2 && ++uniCmdTimeouts >= UNICMD_DEAD_AFTER && !fwDead) fwDead = true;
++            if (userScanPending) { userScanPending = false; userScanDoneAt = ticks; }
++            return sent;
++        }
++        uniCmdTimeouts = 0;
++        scanRunning = true;
++        scans++;
++        return 0;
++    }
++
+     static uint8_t sc[4 + 20 + 368 + 16 + 136 + 12];
+     bzero(sc, sizeof(sc));
+     uint8_t ch[48];
+     uint32_t n2, n = domainChannels(ch, nullptr, &n2);
+     uint8_t *w = sc;
+-    scanSeq = (uint8_t)((scanSeq % 0x7f) + 1);
+-    bssGen++;
+     w[0] = (uint8_t)(((bandIdx() & 1) << 7) | scanSeq);   // seq_num | band_idx << 7 (0xff truncates to 1)
+     w += 4;
+     put16(w, 1); put16(w + 2, 20);                // UNI_SCAN_REQ
+@@ -637,10 +998,6 @@ int WTLWireless::scanStart() {
+     for (uint32_t k = 0; k < n; k++) { w[8 + 2 * k] = k < n2 ? 1 : 2; w[9 + 2 * k] = ch[k]; }
+     w += 136;
+     put16(w, 14); put16(w + 2, 12);               // UNI_SCAN_MISC
+-    scanDone = false;
+-    scanDoneAt = 0;
+-    scanStartedAt = ticks;
+-    cmLastScanAt = ticks;
+     int rc = uniCmd(UNI_SCAN_REQ, sc, sizeof(sc), false, nullptr, 0, nullptr);
+     setNum("MtkW4ScanReq", (uint32_t)rc);
+     if (rc) {
+@@ -666,6 +1023,14 @@ void WTLWireless::scanService() {
+         if (!firstScanDoneAt) firstScanDoneAt = ticks;
+         if (!scanDoneAt) scanFails++;
+         setNum("MtkW4ScanDone", scanDoneAt ? scanDoneAt - scanStartedAt : 0xffffffff);
++        if (chip && chip->id == 0x7902) {
++            setNum("MtkW4RfcrInScan", rr(rmacBase(0)));
++            setNum("MtkW6RxDataDmaIdx", rawRead(rxData.regs + 12));
++            setNum("MtkW6RxDataCpuIdx", rawRead(rxData.regs + 8));
++            setNum("MtkW6RxFrames", rxFrames);
++            setNum("MtkW6RxBeacons", rxBeacons);
++            setNum("MtkW6RxOther", rxOther);
++        }
+         publishScan();
+         if (userScanPending) { userScanPending = false; userScanDoneAt = ticks; }
+         if (feScanDone && fe.ctx) feScanDone(fe.ctx, scanDoneAt ? 0 : -1, (uint32_t)nBss);
+diff --git a/src/core/MtkSec.cpp b/src/core/MtkSec.cpp
+index 4999d4b..94646cb 100644
+--- a/src/core/MtkSec.cpp
++++ b/src/core/MtkSec.cpp
+@@ -21,6 +21,10 @@ const uint8_t kSnap[6] = {0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00};
+ } // namespace
+ 
+ void WTLWireless::secReset() {
++    secM1Total += supp.m1;
++    secM2Total += supp.m2;
++    secM3Total += supp.m3;
++    secM4Total += supp.m4;
+     mtk_supp_clear(&supp);
+     suppActive = false;
+     ptkInstalled = false;
+diff --git a/src/core/MtkUserClient.cpp b/src/core/MtkUserClient.cpp
+index 0f2a870..f43eb22 100644
+--- a/src/core/MtkUserClient.cpp
++++ b/src/core/MtkUserClient.cpp
+@@ -52,10 +52,10 @@ IOReturn WTLWirelessUserClient::externalMethod(uint32_t selector, IOExternalMeth
+     return IOUserClient::externalMethod(selector, args, dispatch, target, reference);
+ }
+ 
+-// Run one selector on the core's gate. Scan / join / disconnect change state and need an administrator.
++// Run one selector on the core's gate. Join / disconnect / tune change state and need an administrator; scan is open.
+ IOReturn WTLWirelessUserClient::call(uint32_t selector, const void *in, void *out, uint32_t *outSize) {
+     if (!core || !core->userClientAllowed()) return kIOReturnNotReady;
+-    if ((selector == kMtkUcScan || selector == kMtkUcJoin || selector == kMtkUcDisconnect || selector == kMtkUcTune) && !admin) return kIOReturnNotPrivileged;
++    if ((selector == kMtkUcJoin || selector == kMtkUcDisconnect || selector == kMtkUcTune) && !admin) return kIOReturnNotPrivileged;
+     IOWorkLoop *wl = core->getWorkLoop();
+     if (!wl) return kIOReturnNotReady;
+     return wl->runAction(&WTLWireless::gatedUserCall, core, (void *)(uintptr_t)selector, const_cast<void *>(in), out, outSize);
+diff --git a/src/core/WTLWireless.cpp b/src/core/WTLWireless.cpp
+index fc6f416..415aa0e 100644
+--- a/src/core/WTLWireless.cpp
++++ b/src/core/WTLWireless.cpp
+@@ -237,9 +237,9 @@ bool WTLWireless::start(IOService *provider) {
+ 
+     // some MT7927 boards report another CHIPID word (mt7925_pci_probe forces the chip); only the known ones are taken
+     uint16_t idLow = chipId & 0xffff;
+-    bool idOk = idLow == chip->id;
++    bool idOk = idLow == chip->id || (chipId >> 16) == chip->id;
+     for (uint8_t i = 0; !idOk && i < chip->nChipIdAlt; i++) idOk = idLow == chip->chipIdAlt[i];
+-    if (idOk && idLow != chip->id) {
++    if (idOk && idLow != chip->id && (chipId >> 16) != chip->id) {
+         setNum("MtkChipIdRaw", chipId);
+         setNum("MtkAsicRevision", (chip->id << 16) | (hwRev & 0xff));
+     }
+@@ -271,13 +271,44 @@ bool WTLWireless::start(IOService *provider) {
+     pmJoined = registerPowerDriver(this, powerStates, 2) == kIOReturnSuccess;
+     setProperty("MtkPmJoined", pmJoined);
+     bringUp();
++    if (pmJoined) makeUsable();
+     setNum("MtkBadAccess", badAccess);
+     registerService();
+     return true;
+ }
+ 
+-// Sleep is off on this machine; system sleep and wake only need an acknowledgement
++// Sleep / wake handler: pause tick + quiesce DMA before D3 on sleep, then restore PCI/ASPM and reload firmware on wake
+ IOReturn WTLWireless::setPowerState(unsigned long state, IOService *device) {
++    if (!chipConfirmed || !workLoop) return kIOPMAckImplied;
++    if (state == 0 && !pmSleeping) {
++        workLoop->runAction([](OSObject *o, void *, void *, void *, void *) -> IOReturn {
++            WTLWireless *self = static_cast<WTLWireless *>(o);
++            self->pmSleeping = true;
++            if (self->timer) self->timer->cancelTimeout();
++            if (self->irqIndex >= 0) self->pci->disableInterrupt(self->irqIndex);
++            if (self->mmio) {
++                self->rawWrite(0xd4204, 0);                              // WFDMA0_HOST_INT_ENA
++                self->rawWrite(0x10188, 0);                              // PCIE_MAC_INT_ENABLE
++                self->rawWrite(0xd4208, self->rawRead(0xd4208) & ~0x5u); // stop TX/RX DMA before D3
++                self->fwOwn();
++            }
++            return kIOReturnSuccess;
++        }, this);
++    } else if (state == 1 && pmSleeping) {
++        if (pci) {
++            pci->setMemoryEnable(true);
++            pci->setBusMasterEnable(true);
++            if (chip && (chip->quirks & MTK_Q_ASPM_OFF)) aspmOff();
++            if (irqIndex >= 0) pci->enableInterrupt(irqIndex);
++        }
++        workLoop->runAction([](OSObject *o, void *, void *, void *, void *) -> IOReturn {
++            WTLWireless *self = static_cast<WTLWireless *>(o);
++            self->pmSleeping = false;
++            self->reload("wake from sleep");
++            if (self->timer) self->timer->setTimeoutUS(1000);
++            return kIOReturnSuccess;
++        }, this);
++    }
+     return kIOPMAckImplied;
+ }
+ 
+diff --git a/src/core/WTLWireless.hpp b/src/core/WTLWireless.hpp
+index cdb37d6..337df20 100644
+--- a/src/core/WTLWireless.hpp
++++ b/src/core/WTLWireless.hpp
+@@ -141,21 +141,26 @@ private:
+     void mtkParseFrame(const uint8_t *p, uint32_t len);
+     int hwInit(bool keepMac = false);
+     int devInfo(bool enable);
+-    uint8_t bandIdx() const { return (chip->quirks & MTK_Q_BAND_IDX) ? devBand : 0xff; }
++    uint8_t bandIdx() const { return (chip && (chip->quirks & MTK_Q_BAND_IDX)) ? devBand : ((chip && chip->id == 0x7902) ? 0 : 0xff); }
+     int scanStart();
+     void scanService();
+     void bssAge();
+     void bssNote(const uint8_t *frame, uint32_t len, const char *ssid, uint8_t ssidLen, uint8_t ch, int8_t rssi);
+     void bssNoteFrame(const uint8_t *f, uint32_t flen, int8_t rssi);
+     static void bssParseSec(MtkBss &b);
+-    static int8_t rxRssi(const uint8_t *p, uint32_t len, uint32_t rxd1);
+-    static uint32_t rxFrameOffset(uint32_t rxd1, uint32_t rxd2);
++    int8_t rxRssi(const uint8_t *p, uint32_t len, uint32_t rxd1);
++    uint32_t rxFrameOffset(uint32_t rxd1, uint32_t rxd2);
+     int bssScore(const MtkBss &b) const;
+     bool bssJoinable(const MtkBss &b, bool withKey) const;
+     void publishScan();
+     void noteEvent(const uint8_t *p, uint32_t len);
+     void macInitBand(int band);
+     void dispatchRx(const uint8_t *p, uint32_t len);
++    uint32_t mdpBase(const MtkChip *c) const { return (c && c->id == 0x7902) ? 0x820cd000u : 0x820cc800u; }
++    uint32_t mdpBnrcfr0(const MtkChip *c, int b) const { return mdpBase(c) + ((c && c->id == 0x7902) ? (0x070u + ((uint32_t)b << 8)) : (0x090u + ((uint32_t)b << 8))); }
++    uint32_t mdpBnrcfr1(const MtkChip *c, int b) const { return mdpBase(c) + ((c && c->id == 0x7902) ? (0x074u + ((uint32_t)b << 8)) : (0x094u + ((uint32_t)b << 8))); }
++    uint32_t rmacBase(int b) const { return b ? 0x820f5000 : 0x820e5000; }
++    void rxFilterPromisc();
+ 
+     // MtkJoin.cpp: W5, and the W1 join machine + connection manager
+     void noteMgmt(const uint8_t *p, uint32_t len);
+@@ -164,6 +169,7 @@ private:
+     int bssInfo(bool enable);
+     int edca();
+     int staRec(uint8_t state, bool newly, uint16_t aid);
++    int staBmcRec(bool enable, uint16_t aid);
+     int staBa(uint8_t tid, uint16_t ssn, uint16_t win, bool tx, bool enable);
+     int staKey(bool pairwise, uint8_t keyId, const uint8_t *key, uint8_t keyLen, bool add);
+     int staRemove();
+@@ -205,11 +211,16 @@ private:
+     int ratePowerBand(bool is5g, int8_t halfDbm);
+     int powerStage(bool afterDomain);
+     int domainStage();
++    int ceCmd(uint8_t cid, uint8_t extCid, const void *payload, uint32_t plen, bool query = false,
++              bool wait = false, uint8_t *ev = nullptr, uint32_t evMax = 0, uint32_t *evLen = nullptr);
++    int waitMcuResp(uint8_t seq, uint8_t *ev, uint32_t evMax, uint32_t *evLen);
++    void macSetTiming(uint8_t ch);
+     uint32_t domainChannels(uint8_t *ch, uint32_t *flags, uint32_t *n2);
+     uint32_t coreChannels2(mtk_chan *list, uint32_t max);
+     char country[3] = "US", countryWanted[3] = "US";   // 0.12.1: set_country, applied by the tick when no join runs
+     bool countryPending = false;
+     void countryService();
++    int chanSwitch(uint8_t ch, uint8_t center, uint8_t bw);
+     int roc(bool acquire);
+     void hwPrep();
+     uint8_t *assocIes(uint8_t *p, bool ht);
+@@ -341,6 +352,9 @@ private:
+     // firmware status of DEV_INFO, BSS_INFO and STA_REC answers: counted and published, the result is not acted on yet
+     uint32_t uniCmdStatusSeen = 0, uniCmdStatusOdd = 0, uniCmdRefused = 0, uniCmdRefusedStatus = 0;
+     uint8_t uniCmdRefusedCid = 0;
++    uint32_t uniCmdErrStatus = 0;
++    uint16_t uniCmdErrCid = 0;
++    uint8_t eepromMac[6] = {};
+     volatile uint32_t irqStatusOr = 0;
+     uint32_t evCount[256] = {};
+     uint32_t evShort = 0, evDumps = 0;
+@@ -358,7 +372,8 @@ private:
+     uint16_t tgtBcnInt = 0, tgtCap = 0;
+     uint8_t tgtIe[512];
+     uint32_t tgtIeLen = 0;
+-    uint8_t apSupp = 0, apBasic = 0;
++    uint8_t apSupp = 0;
++    uint16_t apBasic = 0;
+     uint8_t wantFc = 0;
+     uint8_t mgmt[512];
+     uint32_t mgmtLen = 0;
+@@ -405,6 +420,7 @@ private:
+     uint8_t pendingTk[16] = {}, pendingGtk[32] = {}, pendingGtkLen = 0, pendingGtkId = 0, pendingGtkRsc[8] = {};
+     int32_t eapolSlot = -1;                    // TX slot of the last EAPOL frame we sent, -1 = freed
+     uint32_t eapolSentAt = 0, secInstalls = 0, secInstallFails = 0;
++    uint32_t secM1Total = 0, secM2Total = 0, secM3Total = 0, secM4Total = 0;
+     // CCMP replay counters (mt76_check_ccmp_pn): 0-7 pairwise by TID, 8-15 group by TID; reset on key install
+     uint64_t rxPn[16] = {};
+     uint32_t rxPnReplays = 0;
+@@ -417,7 +433,7 @@ private:
+     // W6 data path; the network interface belongs to the front end (fe, set through the ops table)
+     IOWorkLoop *workLoop = nullptr;
+     IOTimerEventSource *timer = nullptr;
+-    bool pmJoined = false, quiesced = false;   // power plane membership (systemWillShutdown), quiesce done once
++    bool pmJoined = false, quiesced = false, pmSleeping = false;   // power plane membership, shutdown quiesce, sleep state
+     // attach recovery and the link supervisor (MtkSuper.c)
+     uint32_t attachRecover = 0, attachFlr = 0, flrUnsupported = 0;
+     mtk_super super = {};
+@@ -476,6 +492,9 @@ private:
+     bool rxBaOn = true, txBaOn = true;         // MtkRxBa / MtkTxBa in Info.plist
+     bool powerOn = true;                       // MtkPower in Info.plist
+     int clcResult = 0;
++    uint8_t nicNss = 1;                        // real TX/RX stream count from GET_NIC_CAPAB (0x8a) on Connac2
++    uint64_t nicChipCap = 0;                   // MT_NIC_CAP_CHIP_CAP (32) from GET_NIC_CAPAB (0x8a)
++    int mcuRegRead(uint32_t addr);             // mt76_connac_mcu_reg_rr (MCU_CE_QUERY(REG_READ))
+     MtkRxTid rxTid[8] = {};
+     uint8_t txBaState = 0;                     // 0 none, 1 requested, 2 operational, 3 refused
+     uint8_t txBaDialog = 0;
+diff --git a/src/native/Info.plist b/src/native/Info.plist
+index 5bb3f99..4bfde84 100644
+--- a/src/native/Info.plist
++++ b/src/native/Info.plist
+@@ -116,6 +116,45 @@
+ 						<key>Xnu</key>
+ 						<string>xnu-12377.161.15.701.48~2</string>
+ 					</dict>
++					<dict>
++						<key>Build</key>
++						<string>25G342</string>
++						<key>Sizes</key>
++						<dict>
++							<key>IO80211CommandGate</key>
++							<integer>24</integer>
++							<key>IO80211Controller</key>
++							<integer>296</integer>
++							<key>IO80211InfraInterface</key>
++							<integer>304</integer>
++							<key>IO80211InfraProtocol</key>
++							<integer>304</integer>
++							<key>IO80211SkywalkInterface</key>
++							<integer>296</integer>
++							<key>IO80211WorkQueue</key>
++							<integer>80</integer>
++							<key>IOSkywalkEthernetInterface</key>
++							<integer>288</integer>
++							<key>IOSkywalkInterface</key>
++							<integer>176</integer>
++							<key>IOSkywalkNetworkInterface</key>
++							<integer>224</integer>
++							<key>IOSkywalkPacketBufferPool</key>
++							<integer>192</integer>
++							<key>IOSkywalkPacketQueue</key>
++							<integer>216</integer>
++							<key>IOSkywalkRxCompletionQueue</key>
++							<integer>312</integer>
++							<key>IOSkywalkRxSubmissionQueue</key>
++							<integer>336</integer>
++							<key>IOSkywalkTxCompletionQueue</key>
++							<integer>312</integer>
++							<key>IOSkywalkTxSubmissionQueue</key>
++							<integer>360</integer>
++						</dict>
++						<key>Xnu</key>
++						<string>xnu-12377.161.15.701.48~2</string>
++					</dict>
+ 					<dict>
+ 						<key>Build</key>
+ 						<string>25G416</string>
+diff --git a/src/native/MtkAbiCompat.h b/src/native/MtkAbiCompat.h
+index c9221bc..b157176 100644
+--- a/src/native/MtkAbiCompat.h
++++ b/src/native/MtkAbiCompat.h
+@@ -39,7 +39,7 @@ const bool kWclReadyDefault = true;            // post 0x37 driver available + 0
+ const unsigned kBeaconHeader = 0x44, kBeaconFlags = 0x40;
+ const unsigned kExtBssSize = 0x214, kExtBssRsn = 0x113;
+ const bool kTahoeOnlyEventsDefault = true;
+-const bool kWclReadyDefault = false;           // read on 24H32 only; Tahoe joins without a private address already
++const bool kWclReadyDefault = true;            // post 0x37 driver available + 0x31 interfaces reset complete (needed for non-private MAC / getHW_ADDR on Tahoe too)
+ #endif
+ const unsigned kBeaconHeaderMax = 0x44;       // allocation size, whichever build
+ } // namespace mtkabi
+diff --git a/src/native/WTLWirelessNative.cpp b/src/native/WTLWirelessNative.cpp
+index 7245822..60347c8 100644
+--- a/src/native/WTLWirelessNative.cpp
++++ b/src/native/WTLWirelessNative.cpp
+@@ -40,13 +40,10 @@ bool commandAllowed(int cmd) {
+     case 0x1be: case 0x1f6: case 0x1bb: case 0x1b5: case 0x1ac: case 0x1eb:   // accepted and recorded on the link path
+     case 0x170: case 0x22d:                                 // SET_MAC_ADDRESS (the private address, asked before every join; N-141 died here), DBRG_ENTROPY
+     case 0x37: case 0x39: case 0xc3:                        // GUARD_INTERVAL, MCS, MCS_VHT (native #1: what Wi-Fi details show)
+-        return true;
+-#if defined(MTK_ABI_SEQUOIA)
+     // HW_ADDR: WCLConfigManager::loadHwMacAddr after the 0x31 event. The 0x37 above is the GUARD_INTERVAL ioctl, not the
+     // 0x37 driver-available event that postWclReady posts (events and ioctls are separate number spaces).
+     case 0x167:
+         return true;
+-#endif
+     default:
+         return false;
+     }
+diff --git a/src/native/WTLWirelessNativeReq.cpp b/src/native/WTLWirelessNativeReq.cpp
+index 4376056..79ea5a9 100644
+--- a/src/native/WTLWirelessNativeReq.cpp
++++ b/src/native/WTLWirelessNativeReq.cpp
+@@ -824,11 +824,10 @@ void WTLWirelessNativeIf::postWclReady() {   // pollControl has already cleared
+     if (miscTraced++ < 12) nativeTrace(ctl, "wcl:driver available + interfaces ready posted (%u)", wclReadyPosts);
+ }
+ 
+-#if defined(MTK_ABI_SEQUOIA)
+-// 0x167 HW_ADDR (slot 507 on 24H32): u32 version 1, the factory address at +4 (AppleBCMWLANCore::getHW_ADDR). WCL keeps it as
+-// the address a join without a private address asks for.
++// 0x167 HW_ADDR (slot 511 on Tahoe 25G*, 507 on Sequoia 24H32): u32 version 1, the factory address at +4
++// (AppleBCMWLANCore::getHW_ADDR). WCL keeps it as the address a join without a private address asks for.
+ IOReturn WTLWirelessNativeIf::getHW_ADDR(apple80211_hw_mac_address *d) {
+-    nativeCall(ctl, 'S', 507);
++    nativeCall(ctl, 'S', MTK_SLOT(511, 507));
+     if (!d || !ctl) return kIOReturnBadArgument;
+     store<uint32_t>(d, 0, 1);
+     memcpy((uint8_t *)d + 4, ctl->stationAddress(), 6);
+@@ -836,7 +835,6 @@ IOReturn WTLWirelessNativeIf::getHW_ADDR(apple80211_hw_mac_address *d) {
+     if (miscTraced++ < 12) nativeTrace(ctl, "wcl:hw addr %02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+     return kIOReturnSuccess;
+ }
+-#endif
+ 
+ IOReturn WTLWirelessNativeIf::setDBRG_ENTROPY(apple80211_drbg_entropy *d) { nativeCall(ctl, 'S', MTK_SLOT(662, 654)); return d ? kIOReturnSuccess : kIOReturnBadArgument; }
+ 
+diff --git a/tests/hwtrace/shim/hw_shim.h b/tests/hwtrace/shim/hw_shim.h
+index f478ee6..092bc8c 100644
+--- a/tests/hwtrace/shim/hw_shim.h
++++ b/tests/hwtrace/shim/hw_shim.h
+@@ -163,6 +163,7 @@ public:
+     void PMstop() {}
+     void joinPMtree(IOService *) {}
+     IOReturn registerPowerDriver(IOService *, IOPMPowerState *, unsigned long) { return kIOReturnSuccess; }
++    IOReturn makeUsable() { return kIOReturnSuccess; }
+ };
+ 
+ // ---- PCI device
+diff --git a/tools/gen_firmware.py b/tools/gen_firmware.py
+index d0105be..2d88d6d 100644
+--- a/tools/gen_firmware.py
++++ b/tools/gen_firmware.py
+@@ -16,7 +16,9 @@ FW = Path(__file__).resolve().parents[1] / "firmware"
+ BLOBS = [("mtk_fw_patch", "mt7925", "WIFI_MT7925_PATCH_MCU_1_1_hdr.bin"),
+          ("mtk_fw_ram", "mt7925", "WIFI_RAM_CODE_MT7925_1_1.bin"),
+          ("mtk_fw_patch_7927", "mt7927", "WIFI_MT6639_PATCH_MCU_2_1_hdr.bin"),
+-         ("mtk_fw_ram_7927", "mt7927", "WIFI_RAM_CODE_MT6639_2_1.bin")]
++         ("mtk_fw_ram_7927", "mt7927", "WIFI_RAM_CODE_MT6639_2_1.bin"),
++         ("mtk_fw_patch_7902", "mt7902", "WIFI_MT7902_patch_mcu_1_1_hdr.bin"),
++         ("mtk_fw_ram_7902", "mt7902", "WIFI_RAM_CODE_MT7902_1.bin")]
+ 
+ 
+ def pinned(chip):
