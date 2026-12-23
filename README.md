@@ -17,6 +17,8 @@
 - `WIFI_RAM_CODE_MT7902_1.bin`: `b5958ac72c71fb8405e080f52d378d02b484812b9f1010c8843727056bbfc998`
 
 ## Hardware Capabilities & Limitations
+![Wi-Fi 5GHz Working](wifi.png)
+
 - **2.4 GHz & 5 GHz (802.11n / 802.11ac)**: Supported — **5 GHz connection is now stable under 802.11ac** (1x1 1SS, up to 80 MHz channel bandwidth).
 - **802.11ax (Wi-Fi 6) & WPA3**: **Limitation — Cannot connect** to 802.11ax (Wi-Fi 6) or WPA3 networks yet (even if you set an 802.11ax router to 802.11ac mode, it still does not work). Use a native 802.11ac (or 802.11n) router with WPA2-PSK.
 - **6 GHz (Wi-Fi 6E)**: **Not supported on macOS Tahoe**.
